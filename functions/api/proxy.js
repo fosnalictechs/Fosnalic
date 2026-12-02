@@ -1,60 +1,117 @@
-// functions/api/proxy.js - FINAL FIX
 export async function onRequest(context) {
   const TARGET = "https://twolekede.com";
-  const PROXY_BASE = "https://fosnalic.pages.dev"; // your Pages domain
+  const PROXY_BASE = "https://fosnalic.pages.dev";
   const OLD = "Twolekede";
   const NEW = "Fosnalic_Techs_Ug";
 
   const url = new URL(context.request.url);
-  const path = url.searchParams.get("path") || "/";
+  let rawPath = url.searchParams.get("path") || "/";
+  if (!rawPath.startsWith("/")) {
+    rawPath = "/" + rawPath;
+  }
 
-  const res = await fetch(TARGET + path, {
-    headers: { "User-Agent": "Mozilla/5.0" }
+  const targetUrl = new URL(rawPath, TARGET).toString();
+
+  const res = await fetch(targetUrl, {
+    headers: {
+      "User-Agent": context.request.headers.get("User-Agent") || "Mozilla/5.0",
+      "Accept": context.request.headers.get("Accept") || "text/html,*/*;q=0.8",
+    },
+    redirect: "follow",
   });
 
   const contentType = res.headers.get("content-type") || "";
   if (!contentType.includes("text/html")) {
+    const headers = new Headers(res.headers);
+    headers.set("Cache-Control", "public, max-age=3600");
     return new Response(res.body, {
-      headers: { "Content-Type": contentType, "Cache-Control": "public, max-age=3600" }
+      status: res.status,
+      headers,
     });
   }
 
   let html = await res.text();
 
-  // 1. Replace text ONCE on server
-  html = html.split(OLD).join(NEW);
-  html = html.replace(/Twolekede/gi, NEW);
-
-  // 2. Fix ASSETS to load from twolekede (so it looks exactly original)
-  // src="/image.jpg" -> src="https://twolekede.com/image.jpg"
-  // href="/style.css" -> href="https://twolekede.com/style.css" BUT NOT for navigation links
-  // We handle assets separately:
-  html = html.replace(/(src|href)=["']\/(?!api\/proxy)([^"']*)["']/gi, (m, attr, p) => {
-    // CSS, JS, images, fonts -> point to twolekede
-    if (/\.(css|js|png|jpg|jpeg|webp|svg|ico|woff|woff2|ttf|mp4|mp3)(\?|$)/i.test(p) || attr === "src") {
-      return `${attr}="https://twolekede.com/${p}"`;
+  // Helper to turn a target path/URL into a proxied page URL
+  const toProxyUrl = (href) => {
+    try {
+      const resolved = new URL(href, targetUrl);
+      const proxiedPath = resolved.pathname + resolved.search;
+      return `${PROXY_BASE}/api/proxy?path=${encodeURIComponent(proxiedPath)}${resolved.hash || ""}`;
+    } catch {
+      return href;
     }
-    // Navigation links -> point to PROXY with full Pages URL (so base bug can't happen)
-    return `${attr}="${PROXY_BASE}/api/proxy?path=/${p}"`;
+  };
+
+  // Helper to resolve static assets directly to TARGET
+  const toAssetUrl = (assetHref) => {
+    try {
+      return new URL(assetHref, targetUrl).toString();
+    } catch {
+      return assetHref;
+    }
+  };
+
+  const isAsset = (p) =>
+    /\.(css|js|mjs|png|jpg|jpeg|webp|gif|svg|ico|woff|woff2|ttf|eot|mp4|webm|mp3|wav|ogg|json|xml)(\?|$)/i.test(p);
+
+  // 1. Replace brand text cleanly (avoiding double-replace pass)
+  html = html.replaceAll(OLD, NEW).replaceAll(OLD.toLowerCase(), NEW);
+
+  // 2. Inject <base> pointing to the target page so relative assets resolve properly
+  if (!/<base\s/i.test(html)) {
+    html = html.replace(/<head([^>]*)>/i, `<head$1><base href="${targetUrl}">`);
+  }
+
+  // 3. Rewrite src and href attributes
+  html = html.replace(/\b(src|href)=["']([^"']+)["']/gi, (match, attr, val) => {
+    if (!val || val.startsWith("#") || val.startsWith("data:") || val.startsWith("mailto:") || val.startsWith("javascript:")) {
+      return match;
+    }
+    if (val.includes("/api/proxy")) {
+      return match;
+    }
+
+    const resolved = new URL(val, targetUrl);
+    const sameOrigin = resolved.origin === new URL(TARGET).origin;
+
+    if (attr.toLowerCase() === "src" || isAsset(resolved.pathname)) {
+      return `${attr}="${toAssetUrl(val)}"`;
+    }
+
+    if (sameOrigin) {
+      return `${attr}="${toProxyUrl(val)}"`;
+    }
+
+    return match;
   });
 
-  // 3. Fix full twolekede links: https://twolekede.com/shop -> https://fosnalic.pages.dev/api/proxy?path=/shop
-  html = html.replace(/https?:\/\/(www\.)?twolekede\.com(\/[^"'\s]*)/gi, (m, www, p) => {
-    if (/\.(css|js|png|jpg|jpeg|webp|svg|ico|woff|woff2|ttf)(\?|$)/i.test(p)) {
-      return `https://twolekede.com${p}`; // asset, keep on twolekede
+  // 4. Rewrite full twolekede.com URLs remaining in text/attributes
+  html = html.replace(/https?:\/\/(?:www\.)?twolekede\.com([^\s"'<>`]*)/gi, (match, rest) => {
+    const cleanRest = rest || "/";
+    if (isAsset(cleanRest)) {
+      return `${TARGET}${cleanRest}`;
     }
-    return `${PROXY_BASE}/api/proxy?path=${p || "/"}`; // page, keep on proxy
+    return `${PROXY_BASE}/api/proxy?path=${encodeURIComponent(cleanRest)}`;
   });
 
-  // 4. Fix JS navigation: window.location = "/shop", location.href="/shop", router.push("/shop")
-  html = html.replace(/(location\.href|window\.location|location\.assign|location\.replace|router\.push|navigate\()\s*["']\/(?!api\/proxy)([^"']*)["']/gi, `$1"${PROXY_BASE}/api/proxy?path=/$2"`);
+  // 5. Rewrite CSS url(...) references
+  html = html.replace(/url\(\s*["']?([^"')]+)["']?\s*\)/gi, (match, u) => {
+    if (u.startsWith("data:") || u.startsWith("http")) return match;
+    return `url("${toAssetUrl(u)}")`;
+  });
 
-  // 5. Fix cards that use onclick / data-href / data-link
-  html = html.replace(/(data-href|data-link|data-url)=["']\/(?!api\/proxy)([^"']*)["']/gi, `$1="${PROXY_BASE}/api/proxy?path=/$2"`);
-
-  // 6. NO extra script injected - this was causing ticker/login twice. Server replacement is enough.
+  // 6. Rewrite common data-* navigation attributes
+  html = html.replace(/\b(data-href|data-link|data-url|data-route)=["']([^"']+)["']/gi, (match, attr, val) => {
+    if (val.startsWith("http") && !val.includes("twolekede.com")) return match;
+    return `${attr}="${toProxyUrl(val)}"`;
+  });
 
   return new Response(html, {
-    headers: { "Content-Type": "text/html;charset=UTF-8", "Cache-Control": "no-cache" }
+    status: res.status,
+    headers: {
+      "Content-Type": "text/html;charset=UTF-8",
+      "Cache-Control": "no-cache",
+    },
   });
 }
