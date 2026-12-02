@@ -1,11 +1,11 @@
-// functions/api/proxy.js - works for ANY path, no hardcoded pages
+// functions/api/proxy.js - FIXED, no overlay
 export async function onRequest(context) {
   const TARGET = "https://twolekede.com";
-  const OLD = "Twolekede";
-  const NEW = "Fosnalic Techs Ug";
+  const OLD = "Twolekede"; // <-- THIS is what you want to change
+  const NEW = "Fosnalic_Techs_Ug"; // <-- to THIS
 
   const url = new URL(context.request.url);
-  const path = url.searchParams.get("path") || "/"; // <-- whatever page is requested
+  const path = url.searchParams.get("path") || "/";
 
   const res = await fetch(TARGET + path, {
     headers: { "User-Agent": "Mozilla/5.0" }
@@ -17,8 +17,9 @@ export async function onRequest(context) {
   }
 
   let html = await res.text();
+  // Only replace in proxy, ONCE - not again in viewer
   html = html.split(OLD).join(NEW);
-  html = html.replace(/Fosnalic\s+Techs/gi, NEW);
+  html = html.replace(/Twolekede/gi, NEW);
 
   return new Response(html, {
     headers: { "Content-Type": "text/html;charset=UTF-8" }
