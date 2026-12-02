@@ -16,6 +16,7 @@ export async function onRequest(context) {
     headers: {
       "User-Agent": context.request.headers.get("User-Agent") || "Mozilla/5.0",
       "Accept": context.request.headers.get("Accept") || "text/html,*/*;q=0.8",
+      "Referer": TARGET + "/",
     },
     redirect: "follow",
   });
@@ -32,7 +33,6 @@ export async function onRequest(context) {
 
   let html = await res.text();
 
-  // Helper to turn a target path/URL into a proxied page URL
   const toProxyUrl = (href) => {
     try {
       const resolved = new URL(href, targetUrl);
@@ -43,7 +43,6 @@ export async function onRequest(context) {
     }
   };
 
-  // Helper to resolve static assets directly to TARGET
   const toAssetUrl = (assetHref) => {
     try {
       return new URL(assetHref, targetUrl).toString();
@@ -53,19 +52,42 @@ export async function onRequest(context) {
   };
 
   const isAsset = (p) =>
-    /\.(css|js|mjs|png|jpg|jpeg|webp|gif|svg|ico|woff|woff2|ttf|eot|mp4|webm|mp3|wav|ogg|json|xml)(\?|$)/i.test(p);
+    /\.(css|js|mjs|png|jpg|jpeg|webp|gif|svg|ico|woff|woff2|ttf|eot|mp4|webm|mp3|wav|ogg|json|xml|apk|zip|pdf|rar|7z|exe|msi|tar|gz|bin|iso|doc|docx|xls|xlsx|ppt|pptx)(\?|$)/i.test(p);
 
-  // 1. Replace brand text cleanly (avoiding double-replace pass)
+  const isDownloadLink = (hrefStr, resolvedUrl) => {
+    if (isAsset(resolvedUrl.pathname + resolvedUrl.search)) return true;
+    return (
+      /\/(download|dl|get-file|export|attachment)(\/|\?|$)/i.test(resolvedUrl.pathname) ||
+      /[?&](download|dl|file|attachment)=/i.test(resolvedUrl.search) ||
+      /\bdownload\b/i.test(hrefStr)
+    );
+  };
+
+  // 1. Replace brand text cleanly
   html = html.replaceAll(OLD, NEW).replaceAll(OLD.toLowerCase(), NEW);
 
-  // 2. Inject <base> pointing to the target page so relative assets resolve properly
+  // 2. Ensure viewport is set so layout fits small screens properly
+  if (!/<meta\s+name=["']viewport["']/i.test(html)) {
+    html = html.replace(
+      /<head([^>]*)>/i,
+      `<head$1><meta name="viewport" content="width=device-width, initial-scale=1.0">`
+    );
+  }
+
+  // 3. Inject <base> pointing to the target page so relative assets resolve properly
   if (!/<base\s/i.test(html)) {
     html = html.replace(/<head([^>]*)>/i, `<head$1><base href="${targetUrl}">`);
   }
 
-  // 3. Rewrite src and href attributes
+  // 4. Rewrite src and href attributes (directing downloads straight to TARGET)
   html = html.replace(/\b(src|href)=["']([^"']+)["']/gi, (match, attr, val) => {
-    if (!val || val.startsWith("#") || val.startsWith("data:") || val.startsWith("mailto:") || val.startsWith("javascript:")) {
+    if (
+      !val ||
+      val.startsWith("#") ||
+      val.startsWith("data:") ||
+      val.startsWith("mailto:") ||
+      val.startsWith("javascript:")
+    ) {
       return match;
     }
     if (val.includes("/api/proxy")) {
@@ -74,6 +96,10 @@ export async function onRequest(context) {
 
     const resolved = new URL(val, targetUrl);
     const sameOrigin = resolved.origin === new URL(TARGET).origin;
+
+    if (attr.toLowerCase() === "href" && sameOrigin && isDownloadLink(val, resolved)) {
+      return `href="${toAssetUrl(val)}" target="_blank" rel="noopener noreferrer"`;
+    }
 
     if (attr.toLowerCase() === "src" || isAsset(resolved.pathname)) {
       return `${attr}="${toAssetUrl(val)}"`;
@@ -86,7 +112,7 @@ export async function onRequest(context) {
     return match;
   });
 
-  // 4. Rewrite full twolekede.com URLs remaining in text/attributes
+  // 5. Rewrite remaining full twolekede.com URLs
   html = html.replace(/https?:\/\/(?:www\.)?twolekede\.com([^\s"'<>`]*)/gi, (match, rest) => {
     const cleanRest = rest || "/";
     if (isAsset(cleanRest)) {
@@ -95,13 +121,13 @@ export async function onRequest(context) {
     return `${PROXY_BASE}/api/proxy?path=${encodeURIComponent(cleanRest)}`;
   });
 
-  // 5. Rewrite CSS url(...) references
+  // 6. Rewrite CSS url(...) references
   html = html.replace(/url\(\s*["']?([^"')]+)["']?\s*\)/gi, (match, u) => {
     if (u.startsWith("data:") || u.startsWith("http")) return match;
     return `url("${toAssetUrl(u)}")`;
   });
 
-  // 6. Rewrite common data-* navigation attributes
+  // 7. Rewrite common data-* navigation attributes
   html = html.replace(/\b(data-href|data-link|data-url|data-route)=["']([^"']+)["']/gi, (match, attr, val) => {
     if (val.startsWith("http") && !val.includes("twolekede.com")) return match;
     return `${attr}="${toProxyUrl(val)}"`;
