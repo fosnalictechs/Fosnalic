@@ -186,6 +186,12 @@ window.addEventListener('DOMContentLoaded', () => {
 export async function onRequest(context) {
   const url = new URL(context.request.url);
   const pathname = url.pathname.toLowerCase();
+
+  // Do not inject widgets/scripts inside proxied iframe content (prevents duplicates)
+  if (pathname.startsWith("/api/proxy")) {
+    return context.next();
+  }
+
   const response = await context.next();
   const contentType = response.headers.get("content-type") || "";
   if (!contentType.toLowerCase().includes("text/html")) return response;
@@ -195,12 +201,13 @@ export async function onRequest(context) {
   const isLivePage = TRACKED_PAGES.has(pathname);
   const source = await response.clone().text();
 
-  const hasHeaderNavbar = /<header[^>]*>[\s\S]*?class=["'][^"']*(?:navbar|container)/i.test(source);
-  const hasHeader = /<header/i.test(source) || /class=["'][^"']*wa-top/i.test(source);
-  const hasNav = /<nav/i.test(source);
-  const hasAuthArea = /id=["']authArea["']/i.test(source);
-  const hasAuthModal = /id=["']authModal["']/i.test(source);
+  const hasHeaderNavbar = /<header\b[^>]*>[\s\S]*?class=["'][^"']*\b(?:navbar|container)\b/i.test(source);
+  const hasHeader = /<header\b/i.test(source) || /class=["'][^"']*\bwa-top\b/i.test(source);
+  const hasNav = /<nav\b/i.test(source);
+  const hasAuthArea = /\bid=["']authArea["']/i.test(source);
+  const hasAuthModal = /\bid=["']authModal["']/i.test(source);
 
+  let injectedAuthArea = false;
   let rewriter = new HTMLRewriter();
 
   if (!isPrivateUtility) {
@@ -246,20 +253,29 @@ export async function onRequest(context) {
   if (!isPrivateUtility && !hasAuthArea) {
     if (hasHeaderNavbar) {
       rewriter = rewriter.on("header .navbar, header .container", {
-        element(element) { element.append(AUTH_AREA, { html: true }); },
+        element(element) {
+          if (!injectedAuthArea) { injectedAuthArea = true; element.append(AUTH_AREA, { html: true }); }
+        },
       });
     } else if (hasHeader) {
       rewriter = rewriter.on("header, .wa-top", {
-        element(element) { element.append(AUTH_AREA, { html: true }); },
+        element(element) {
+          if (!injectedAuthArea) { injectedAuthArea = true; element.append(AUTH_AREA, { html: true }); }
+        },
       });
     } else if (hasNav) {
       rewriter = rewriter.on("nav", {
-        element(element) { element.append(AUTH_AREA, { html: true }); },
+        element(element) {
+          if (!injectedAuthArea) { injectedAuthArea = true; element.append(AUTH_AREA, { html: true }); }
+        },
       });
     } else {
       rewriter = rewriter.on("body", {
         element(element) {
-          element.prepend(`<div style="display:flex;justify-content:flex-end;padding:8px;position:relative;z-index:20">${AUTH_AREA}</div>`, { html: true });
+          if (!injectedAuthArea) {
+            injectedAuthArea = true;
+            element.prepend(`<div style="display:flex;justify-content:flex-end;padding:6px 10px;background:#fff;border-bottom:1px solid #e5e7eb;flex-shrink:0;position:relative;z-index:20">${AUTH_AREA}</div>`, { html: true });
+          }
         },
       });
     }
