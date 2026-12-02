@@ -4,64 +4,18 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Viewer</title>
-<style>html,body{margin:0;height:100%;overflow:hidden} #viewer{width:100%;height:100%;border:0}</style>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden}
+  iframe{width:100%;height:100%;border:0;display:block}
+</style>
 </head>
 <body>
-<iframe id="viewer" style="width:100%;height:100%;border:0"></iframe>
+<!-- Just load the proxy directly - site will look EXACTLY like original -->
+<iframe id="viewer"></iframe>
 <script>
-const iframe = document.getElementById("viewer");
-
-async function loadPage(path){
-  const res = await fetch("/api/proxy?path=" + encodeURIComponent(path));
-  let html = await res.text();
-
-  // FIX: Safe text replacer - walks text nodes only, runs ONCE, never overlays
-  const fix = `<script>
-    function safeReplace(){
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
-      let node;
-      while(node = walker.nextNode()){
-        // Skip script/style
-        if(node.parentNode.tagName === "SCRIPT" || node.parentNode.tagName === "STYLE") continue;
-        if(node.nodeValue.includes("Twolekede")){
-          node.nodeValue = node.nodeValue.split("Twolekede").join("Fosnalic_Techs_Ug");
-        }
-      }
-      if(document.title.includes("Twolekede")){
-        document.title = document.title.split("Twolekede").join("Fosnalic_Techs_Ug");
-      }
-    }
-    // Run once on load, and once when new content appears - NOT every 800ms with innerHTML
-    safeReplace();
-    new MutationObserver(safeReplace).observe(document.body, {childList:true, subtree:true});
-
-    document.addEventListener("click", e=>{
-      const a = e.target.closest("a");
-      if(!a) return;
-      let href = a.getAttribute("href");
-      if(!href || href.startsWith("#") || href.startsWith("javascript:") || href.startsWith("mailto:") || href.startsWith("tel:")) return;
-      if(href.includes("twolekede.com")) href = new URL(href).pathname + new URL(href).search;
-      if(href.startsWith("http")) return;
-      e.preventDefault();
-      parent.postMessage({type:"go", path: href}, "*");
-    });
-  <\/script>`;
-
-  if(html.includes("</body>")) html = html.replace("</body>", fix + "</body>");
-  else html += fix;
-  iframe.srcdoc = html;
-
-  const u = new URL(location.href);
-  u.searchParams.set("page", path);
-  history.replaceState({}, "", u);
-}
-
-window.addEventListener("message", e=>{
-  if(e.data.type === "go") loadPage(e.data.path);
-});
-
-const startPage = new URLSearchParams(location.search).get("page") || "/";
-loadPage(startPage);
+  const params = new URLSearchParams(location.search);
+  const page = params.get("page") || "/";
+  document.getElementById("viewer").src = "/api/proxy?path=" + encodeURIComponent(page);
 </script>
 </body>
 </html>
