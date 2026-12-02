@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fosnalic_Techs_Ug</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden}
+  #viewer{width:100%;height:100%;border:0}
+  #loading{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#fff;font-family:Arial;z-index:10}
+</style>
+</head>
+<body>
+<div id="loading">Loading twolekede...</div>
+<iframe id="viewer"></iframe>
+<script>
+async function load(){
+  // SAME SITE call - no CORS, no block, fast
+  const res = await fetch("/api/proxy");
+  let html = await res.text();
+
+  const fix = `<script>
+    const o="Fosnalic Techs", n="Fosnalic_Techs_Ug";
+    setInterval(()=>{
+      if(document.body && document.body.innerHTML.includes(o)){
+        document.body.innerHTML = document.body.innerHTML.split(o).join(n);
+      }
+    }, 800);
+  <\/script>`;
+
+  if(html.includes("</body>")) html = html.replace("</body>", fix + "</body>");
+  else html += fix;
+
+  const iframe = document.getElementById("viewer");
+  iframe.srcdoc = html;
+  document.getElementById("loading").style.display = "none";
+}
+load();
+</script>
+</body>
+</html>
