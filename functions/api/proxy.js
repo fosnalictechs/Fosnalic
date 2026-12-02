@@ -1,7 +1,7 @@
 // functions/api/proxy.js
 export async function onRequest(context) {
   const TARGET = "https://twolekede.com";
-  const OLD = "Fosnalic Techs";
+  const OLD = "Twolekede";
   const NEW = "Fosnalic_Techs_Ug";
 
   const url = new URL(context.request.url);
