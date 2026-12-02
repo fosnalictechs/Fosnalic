@@ -4,17 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Viewer</title>
-<style>
-  html,body{margin:0;height:100%;overflow:hidden}
-  iframe{width:100%;height:100%;border:0;display:block}
-</style>
+<style>html,body{margin:0;height:100%;overflow:hidden} iframe{width:100%;height:100%;border:0;display:block}</style>
 </head>
 <body>
-<!-- Just load the proxy directly - site will look EXACTLY like original -->
 <iframe id="viewer"></iframe>
 <script>
-  const params = new URLSearchParams(location.search);
-  const page = params.get("page") || "/";
+  const page = new URLSearchParams(location.search).get("page") || "/";
   document.getElementById("viewer").src = "/api/proxy?path=" + encodeURIComponent(page);
 </script>
 </body>
