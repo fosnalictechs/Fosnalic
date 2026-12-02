@@ -54,13 +54,13 @@ export async function onRequest(context) {
   const isAsset = (p) =>
     /\.(css|js|mjs|png|jpg|jpeg|webp|gif|svg|ico|woff|woff2|ttf|eot|mp4|webm|mp3|wav|ogg|json|xml|apk|zip|pdf|rar|7z|exe|msi|tar|gz|bin|iso|doc|docx|xls|xlsx|ppt|pptx)(\?|$)/i.test(p);
 
+  const isDownloadPath = (pathAndQuery) =>
+    /\/(download|dl|get|file|get-file|export|attachment)(\.php|\/|\?|$)/i.test(pathAndQuery) ||
+    /[?&](download|dl|file|attachment)=/i.test(pathAndQuery);
+
   const isDownloadLink = (hrefStr, resolvedUrl) => {
-    if (isAsset(resolvedUrl.pathname + resolvedUrl.search)) return true;
-    return (
-      /\/(download|dl|get-file|export|attachment)(\/|\?|$)/i.test(resolvedUrl.pathname) ||
-      /[?&](download|dl|file|attachment)=/i.test(resolvedUrl.search) ||
-      /\bdownload\b/i.test(hrefStr)
-    );
+    const fullPath = resolvedUrl.pathname + resolvedUrl.search;
+    return isAsset(fullPath) || isDownloadPath(fullPath) || /\bdownload\b/i.test(hrefStr);
   };
 
   // 1. Replace brand text cleanly
@@ -115,19 +115,25 @@ export async function onRequest(context) {
   // 5. Rewrite remaining full twolekede.com URLs
   html = html.replace(/https?:\/\/(?:www\.)?twolekede\.com([^\s"'<>`]*)/gi, (match, rest) => {
     const cleanRest = rest || "/";
-    if (isAsset(cleanRest)) {
+    if (isAsset(cleanRest) || isDownloadPath(cleanRest)) {
       return `${TARGET}${cleanRest}`;
     }
     return `${PROXY_BASE}/api/proxy?path=${encodeURIComponent(cleanRest)}`;
   });
 
-  // 6. Rewrite CSS url(...) references
+  // 6. Rewrite download endpoints in quotes (onclick, data-*, JS strings) directly to TARGET
+  html = html.replace(
+    /(["'])(\/(?:download|dl|get|file|get-file|export|attachment)\.php(?:\?[^"']*)?)\1/gi,
+    (match, quote, dlPath) => `${quote}${TARGET}${dlPath}${quote}`
+  );
+
+  // 7. Rewrite CSS url(...) references
   html = html.replace(/url\(\s*["']?([^"')]+)["']?\s*\)/gi, (match, u) => {
     if (u.startsWith("data:") || u.startsWith("http")) return match;
     return `url("${toAssetUrl(u)}")`;
   });
 
-  // 7. Rewrite common data-* navigation attributes
+  // 8. Rewrite common data-* navigation attributes
   html = html.replace(/\b(data-href|data-link|data-url|data-route)=["']([^"']+)["']/gi, (match, attr, val) => {
     if (val.startsWith("http") && !val.includes("twolekede.com")) return match;
     return `${attr}="${toProxyUrl(val)}"`;
