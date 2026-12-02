@@ -2,7 +2,7 @@
 export async function onRequest(context) {
   const TARGET = "https://twolekede.com";
   const OLD = "Twolekede"; // <-- THIS is what you want to change
-  const NEW = "Fosnalic_Techs_Ug"; // <-- to THIS
+  const NEW = "Fosnalic Techs Ug"; // <-- to THIS
 
   const url = new URL(context.request.url);
   const path = url.searchParams.get("path") || "/";
