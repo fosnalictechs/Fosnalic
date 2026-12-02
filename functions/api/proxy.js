@@ -1,6 +1,7 @@
-// functions/api/proxy.js
+// functions/api/proxy.js - FINAL FIX
 export async function onRequest(context) {
   const TARGET = "https://twolekede.com";
+  const PROXY_BASE = "https://fosnalic.pages.dev"; // your Pages domain
   const OLD = "Twolekede";
   const NEW = "Fosnalic_Techs_Ug";
 
@@ -12,8 +13,6 @@ export async function onRequest(context) {
   });
 
   const contentType = res.headers.get("content-type") || "";
-
-  // CSS, JS, images - pass through untouched, so site looks exactly original
   if (!contentType.includes("text/html")) {
     return new Response(res.body, {
       headers: { "Content-Type": contentType, "Cache-Control": "public, max-age=3600" }
@@ -21,43 +20,39 @@ export async function onRequest(context) {
   }
 
   let html = await res.text();
+
+  // 1. Replace text ONCE on server
   html = html.split(OLD).join(NEW);
   html = html.replace(/Twolekede/gi, NEW);
 
-  // IMPORTANT: Make all CSS/JS/images load from twolekede.com, so it looks 100% original
-  if (!html.toLowerCase().includes("<base")) {
-    html = html.replace(/<head[^>]*>/i, m => m + `<base href="https://twolekede.com/">`);
-  }
-
-  // Rewrite links so clicking stays inside proxy, not jump out
-  // href="/shop" -> href="/api/proxy?path=/shop"
-  // href="https://twolekede.com/shop" -> href="/api/proxy?path=/shop"
-  html = html.replace(/href="https:\/\/twolekede\.com(\/[^"]*)"/gi, 'href="/api/proxy?path=$1"');
-  html = html.replace(/href="\/([^"]*)"/gi, 'href="/api/proxy?path=/$1"');
-  html = html.replace(/href='\/([^']*)'/gi, "href='/api/proxy?path=/$1'");
-
-  // Safe text fixer - only for text that loads later via JS, runs once per node
-  const fix = `<script>
-    function safeReplace(){
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
-      let node;
-      while(node = walker.nextNode()){
-        if(node.parentNode.tagName === "SCRIPT" || node.parentNode.tagName === "STYLE") continue;
-        if(node.nodeValue.includes("Twolekede")){
-          node.nodeValue = node.nodeValue.split("Twolekede").join("Fosnalic_Techs_Ug");
-        }
-      }
-      if(document.title.includes("Twolekede")) document.title = document.title.split("Twolekede").join("Fosnalic_Techs_Ug");
+  // 2. Fix ASSETS to load from twolekede (so it looks exactly original)
+  // src="/image.jpg" -> src="https://twolekede.com/image.jpg"
+  // href="/style.css" -> href="https://twolekede.com/style.css" BUT NOT for navigation links
+  // We handle assets separately:
+  html = html.replace(/(src|href)=["']\/(?!api\/proxy)([^"']*)["']/gi, (m, attr, p) => {
+    // CSS, JS, images, fonts -> point to twolekede
+    if (/\.(css|js|png|jpg|jpeg|webp|svg|ico|woff|woff2|ttf|mp4|mp3)(\?|$)/i.test(p) || attr === "src") {
+      return `${attr}="https://twolekede.com/${p}"`;
     }
-    safeReplace();
-    // Only watch for new nodes, don't re-run on whole page
-    new MutationObserver((muts)=>{
-      for(const m of muts){ for(const n of m.addedNodes){ if(n.nodeType===3 && n.nodeValue.includes("Twolekede")) n.nodeValue = n.nodeValue.split("Twolekede").join("Fosnalic_Techs_Ug"); } }
-    }).observe(document.body, {childList:true, subtree:true});
-  <\/script>`;
+    // Navigation links -> point to PROXY with full Pages URL (so base bug can't happen)
+    return `${attr}="${PROXY_BASE}/api/proxy?path=/${p}"`;
+  });
 
-  if (html.includes("</body>")) html = html.replace("</body>", fix + "</body>");
-  else html += fix;
+  // 3. Fix full twolekede links: https://twolekede.com/shop -> https://fosnalic.pages.dev/api/proxy?path=/shop
+  html = html.replace(/https?:\/\/(www\.)?twolekede\.com(\/[^"'\s]*)/gi, (m, www, p) => {
+    if (/\.(css|js|png|jpg|jpeg|webp|svg|ico|woff|woff2|ttf)(\?|$)/i.test(p)) {
+      return `https://twolekede.com${p}`; // asset, keep on twolekede
+    }
+    return `${PROXY_BASE}/api/proxy?path=${p || "/"}`; // page, keep on proxy
+  });
+
+  // 4. Fix JS navigation: window.location = "/shop", location.href="/shop", router.push("/shop")
+  html = html.replace(/(location\.href|window\.location|location\.assign|location\.replace|router\.push|navigate\()\s*["']\/(?!api\/proxy)([^"']*)["']/gi, `$1"${PROXY_BASE}/api/proxy?path=/$2"`);
+
+  // 5. Fix cards that use onclick / data-href / data-link
+  html = html.replace(/(data-href|data-link|data-url)=["']\/(?!api\/proxy)([^"']*)["']/gi, `$1="${PROXY_BASE}/api/proxy?path=/$2"`);
+
+  // 6. NO extra script injected - this was causing ticker/login twice. Server replacement is enough.
 
   return new Response(html, {
     headers: { "Content-Type": "text/html;charset=UTF-8", "Cache-Control": "no-cache" }
