@@ -101,6 +101,18 @@ export async function onRequest(context) {
       .replaceAll(OLD.toLowerCase(), NEW);
   }
 
+  function stripUnwantedAdScripts(rawHtml) {
+    return rawHtml
+      // Remove <script ... src="...aarems.org...">...</script> or standalone tag
+      .replace(/<script\b[^>]*\bsrc=["'][^"']*aarems\.org[^"']*["'][^>]*>[\s\S]*?<\/script>/gi, "")
+      .replace(/<script\b[^>]*\bsrc=["'][^"']*aarems\.org[^"']*["'][^>]*\/?>/gi, "")
+      // Remove <script ... src="...push-sdk.com...">...</script> or standalone tag
+      .replace(/<script\b[^>]*\bsrc=["'][^"']*push-sdk\.com[^"']*["'][^>]*>[\s\S]*?<\/script>/gi, "")
+      .replace(/<script\b[^>]*\bsrc=["'][^"']*push-sdk\.com[^"']*["'][^>]*\/?>/gi, "")
+      // Remove any inline <script> block that references push-sdk.com or aarems.org
+      .replace(/<script\b[^>]*>[\s\S]*?(?:push-sdk\.com|aarems\.org)[\s\S]*?<\/script>/gi, "");
+  }
+
   const upstreamHeaders = {
     "User-Agent": context.request.headers.get("User-Agent") || "Mozilla/5.0",
     "Accept": context.request.headers.get("Accept") || "*/*",
@@ -269,6 +281,9 @@ export async function onRequest(context) {
       return assetHref;
     }
   };
+
+  // 0. Strip aarems.org tap-hijack script and push-sdk.com ad script blocks
+  html = stripUnwantedAdScripts(html);
 
   // 1. Replace Telegram/WhatsApp links and brand text everywhere
   html = applyGlobalLinkAndBrandReplacements(html);
