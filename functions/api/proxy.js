@@ -3,6 +3,12 @@ export async function onRequest(context) {
   const PROXY_BASE = "https://fosnalic.pages.dev";
   const OLD = "Twolekede";
   const NEW = "Fosnalic_Techs_Ug";
+  const BRAND_REPLACEMENT = "Fosnalic Techs";
+
+  const TG_INVITE_OLD = "https://t.me/+3sVg0XzQJdY3NWM0";
+  const TG_INVITE_NEW = "https://t.me/fosnalictech";
+  const TG_MOVIES_OLD = "https://t.me/ugtranslatedmovie";
+  const WA_CHANNEL_NEW = "https://whatsapp.com/channel/0029VbE1rSp6RGJCUrvObb0p";
 
   const url = new URL(context.request.url);
   let rawPath = url.searchParams.get("path") || "/";
@@ -23,6 +29,82 @@ export async function onRequest(context) {
 
   const targetUrl = targetUrlObj.toString();
 
+  // Build clean download filename with "Fosnalic Techs" instead of Twolekede / twolekede.com
+  function formatDownloadFilename(rawName, fallbackExt = ".mp4") {
+    let name = decodeURIComponent(String(rawName || "").trim());
+    name = name.split(/[?#]/)[0];
+    name = name.replace(/^.*[\\/]/, "");
+
+    if (!name) {
+      const idMatch = rawPath.match(/[?&]id=([^&]+)/i);
+      name = idMatch ? `file_${idMatch[1]}${fallbackExt}` : `download${fallbackExt}`;
+    }
+
+    // Separate extension if present
+    let base = name;
+    let ext = "";
+    const dotIdx = name.lastIndexOf(".");
+    if (dotIdx > 0 && dotIdx < name.length - 1) {
+      base = name.slice(0, dotIdx);
+      ext = name.slice(dotIdx);
+    } else {
+      ext = fallbackExt;
+    }
+
+    // Replace Twolekede / Twolekedde / twolekede.com (with surrounding separators) with Fosnalic Techs
+    base = base
+      .replace(/[\s._-]*twoleked+e(?:\.com)?[\s._-]*/gi, ` ${BRAND_REPLACEMENT} `)
+      .replace(/\s+/g, " ")
+      .trim();
+
+    if (!base) {
+      base = BRAND_REPLACEMENT;
+    } else if (!base.toLowerCase().includes(BRAND_REPLACEMENT.toLowerCase())) {
+      base = `${base} - ${BRAND_REPLACEMENT}`;
+    }
+
+    // Sanitize characters unsafe in Content-Disposition filenames
+    const safeBase = base.replace(/["\\/\r\n]/g, "").trim();
+    const safeExt = ext.replace(/[^a-zA-Z0-9.]/g, "") || fallbackExt;
+    return `${safeBase}${safeExt}`;
+  }
+
+  function extractFilenameFromHeadersOrUrl(headers, sourceUrlStr, fallbackExt = ".mp4") {
+    const disp = headers.get("content-disposition") || "";
+    const utf8Match = disp.match(/filename\*=UTF-8''([^;\r\n]+)/i);
+    const plainMatch = disp.match(/filename=["']?([^"';\r\n]+)["']?/i);
+    if (utf8Match?.[1]) {
+      return formatDownloadFilename(utf8Match[1], fallbackExt);
+    }
+    if (plainMatch?.[1]) {
+      return formatDownloadFilename(plainMatch[1], fallbackExt);
+    }
+    try {
+      const u = new URL(sourceUrlStr);
+      const fileParam = u.searchParams.get("file") || u.searchParams.get("filename") || u.searchParams.get("name");
+      if (fileParam) {
+        return formatDownloadFilename(fileParam, fallbackExt);
+      }
+      const lastSeg = u.pathname.split("/").pop();
+      if (lastSeg && /\.[a-z0-9]{2,5}$/i.test(lastSeg)) {
+        return formatDownloadFilename(lastSeg, fallbackExt);
+      }
+      const idParam = u.searchParams.get("id");
+      return formatDownloadFilename(idParam ? `movie_${idParam}${fallbackExt}` : `download${fallbackExt}`, fallbackExt);
+    } catch {
+      return formatDownloadFilename(`download${fallbackExt}`, fallbackExt);
+    }
+  }
+
+  function applyGlobalLinkAndBrandReplacements(str) {
+    if (!str) return str;
+    return str
+      .split(TG_INVITE_OLD).join(TG_INVITE_NEW)
+      .split(TG_MOVIES_OLD).join(WA_CHANNEL_NEW)
+      .replaceAll(OLD, NEW)
+      .replaceAll(OLD.toLowerCase(), NEW);
+  }
+
   // Forward Range & conditional headers so interrupted downloads resume from exact byte offset
   const upstreamHeaders = {
     "User-Agent": context.request.headers.get("User-Agent") || "Mozilla/5.0",
@@ -38,7 +120,6 @@ export async function onRequest(context) {
   const fetchInit = {
     method: method === "POST" ? "POST" : "GET",
     headers: upstreamHeaders,
-    // Manual redirect handling so POST -> 302 file URL becomes a resumable GET download
     redirect: "manual",
   };
 
@@ -77,7 +158,6 @@ export async function onRequest(context) {
   try {
     res = await fetchWithRetry(2, 400);
   } catch {
-    // If a Range request fails mid-download, return 503 so browser pauses/retries instead of saving partial file
     if (context.request.headers.has("range")) {
       return new Response("Network interrupted", { status: 503 });
     }
@@ -118,8 +198,6 @@ export async function onRequest(context) {
       const redirectedUrl = new URL(locationHeader, targetUrl);
       const targetOrigin = new URL(TARGET).origin;
 
-      // If redirected to a file URL on another CDN/storage host or same origin,
-      // route through /api/proxy with GET (303) so the browser can pause & resume with Range headers
       const proxiedTarget =
         redirectedUrl.origin === targetOrigin
           ? `${PROXY_BASE}/api/proxy?path=${encodeURIComponent(redirectedUrl.pathname + redirectedUrl.search)}`
@@ -138,10 +216,8 @@ export async function onRequest(context) {
     });
     const extHeaders = new Headers(extRes.headers);
     if (!extHeaders.get("accept-ranges")) extHeaders.set("Accept-Ranges", "bytes");
-    if (!extHeaders.get("content-disposition")) {
-      const cleanName = new URL(directExternalUrl).pathname.split("/").pop() || "video.mp4";
-      extHeaders.set("Content-Disposition", `attachment; filename="${cleanName}"`);
-    }
+    const extFilename = extractFilenameFromHeadersOrUrl(extHeaders, directExternalUrl, ".mp4");
+    extHeaders.set("Content-Disposition", `attachment; filename="${extFilename}"`);
     return new Response(extRes.body, {
       status: extRes.status,
       headers: extHeaders,
@@ -151,7 +227,7 @@ export async function onRequest(context) {
   const contentType = (res.headers.get("content-type") || "").toLowerCase();
   const disposition = (res.headers.get("content-disposition") || "").toLowerCase();
 
-  // NEVER treat an HTML response as a binary file download (prevents saving 13.37KB HTML error pages as .mp4)
+  // NEVER treat an HTML response as a binary file download
   const isHtml = contentType.includes("text/html") || contentType.includes("application/xhtml");
 
   if (!isHtml) {
@@ -159,19 +235,19 @@ export async function onRequest(context) {
     if (!headers.get("accept-ranges")) {
       headers.set("Accept-Ranges", "bytes");
     }
-    // Preserve Content-Length so browser detects incomplete downloads instead of marking partial files finished
     const contentLength = res.headers.get("content-length");
     if (contentLength) {
       headers.set("Content-Length", contentLength);
     }
     if (
-      !disposition.includes("attachment") &&
-      (contentType.startsWith("video/") ||
-        contentType.startsWith("audio/") ||
-        contentType.includes("application/octet-stream"))
+      disposition.includes("attachment") ||
+      contentType.startsWith("video/") ||
+      contentType.startsWith("audio/") ||
+      contentType.includes("application/octet-stream")
     ) {
-      const pathFilename = targetUrlObj.pathname.split("/").pop() || "download.mp4";
-      headers.set("Content-Disposition", `attachment; filename="${pathFilename}"`);
+      const fallbackExt = contentType.includes("audio/") ? ".mp3" : ".mp4";
+      const downloadName = extractFilenameFromHeadersOrUrl(headers, targetUrl, fallbackExt);
+      headers.set("Content-Disposition", `attachment; filename="${downloadName}"`);
     }
     return new Response(res.body, {
       status: res.status,
@@ -202,8 +278,8 @@ export async function onRequest(context) {
     }
   };
 
-  // 1. Replace brand text cleanly
-  html = html.replaceAll(OLD, NEW).replaceAll(OLD.toLowerCase(), NEW);
+  // 1. Replace Telegram/WhatsApp links and brand text everywhere in HTML/scripts/attributes
+  html = applyGlobalLinkAndBrandReplacements(html);
 
   // 2. Ensure viewport is set
   if (!/<meta\s+name=["']viewport["']/i.test(html)) {
@@ -248,7 +324,7 @@ export async function onRequest(context) {
     return `<form${updatedAttrs}>${updatedInner}</form>`;
   });
 
-  // 5. Rewrite src and href attributes
+  // 5. Rewrite src and href attributes (preserving replaced Telegram/WhatsApp external links)
   html = html.replace(/\b(src|href)=["']([^"']+)["']/gi, (match, attr, val) => {
     if (
       !val ||
@@ -258,6 +334,12 @@ export async function onRequest(context) {
       val.startsWith("javascript:")
     ) {
       return match;
+    }
+    if (
+      val.startsWith("https://t.me/fosnalictech") ||
+      val.startsWith("https://whatsapp.com/channel/0029VbE1rSp6RGJCUrvObb0p")
+    ) {
+      return `${attr}="${val}"`;
     }
     if (val.includes("/api/proxy")) {
       return match;
@@ -294,6 +376,12 @@ export async function onRequest(context) {
 
   // 8. Rewrite common data-* navigation attributes
   html = html.replace(/\b(data-href|data-link|data-url|data-route)=["']([^"']+)["']/gi, (match, attr, val) => {
+    if (
+      val.startsWith("https://t.me/fosnalictech") ||
+      val.startsWith("https://whatsapp.com/channel/0029VbE1rSp6RGJCUrvObb0p")
+    ) {
+      return match;
+    }
     if (val.startsWith("http") && !val.includes("twolekede.com")) return match;
     return `${attr}="${toProxyUrl(val)}"`;
   });
