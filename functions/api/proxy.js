@@ -11,54 +11,55 @@ export async function onRequest(context) {
   }
 
   const targetUrl = new URL(rawPath, TARGET).toString();
+  const method = context.request.method.toUpperCase();
 
-  const res = await fetch(targetUrl, {
+  const fetchInit = {
+    method: method === "POST" ? "POST" : "GET",
     headers: {
       "User-Agent": context.request.headers.get("User-Agent") || "Mozilla/5.0",
       "Accept": context.request.headers.get("Accept") || "text/html,*/*;q=0.8",
       "Referer": targetUrl,
     },
     redirect: "follow",
-  });
+  };
+
+  if (method === "POST") {
+    const incomingContentType = context.request.headers.get("content-type");
+    if (incomingContentType) {
+      fetchInit.headers["Content-Type"] = incomingContentType;
+    }
+    fetchInit.body = await context.request.arrayBuffer();
+  }
+
+  const res = await fetch(targetUrl, fetchInit);
 
   const isAsset = (p) =>
     /\.(css|js|mjs|png|jpg|jpeg|webp|gif|svg|ico|woff|woff2|ttf|eot|mp4|webm|mp3|wav|ogg|json|xml|apk|zip|pdf|rar|7z|exe|msi|tar|gz|bin|iso|doc|docx|xls|xlsx|ppt|pptx)(\?|$)/i.test(p);
 
-  const isDownloadPath = (pathAndQuery) =>
-    /\/(download|dl|get|file|get-file|export|attachment)(\.php|\/|\?|$)/i.test(pathAndQuery) ||
-    /[?&](download|dl|file|attachment)=/i.test(pathAndQuery);
+  const contentType = res.headers.get("content-type") || "";
+  const disposition = res.headers.get("content-disposition") || "";
 
-  const isDownloadLink = (hrefStr, resolvedUrl) => {
-    const fullPath = resolvedUrl.pathname + resolvedUrl.search;
-    return isAsset(fullPath) || isDownloadPath(fullPath) || /\bdownload\b/i.test(hrefStr);
-  };
+  // Only treat as a binary/file download if the upstream server actually sends a file
+  // (non-HTML content-type or explicit attachment header)
+  const isActualFileResponse =
+    disposition.toLowerCase().includes("attachment") ||
+    (!contentType.toLowerCase().includes("text/html") &&
+      !contentType.toLowerCase().includes("application/xhtml"));
 
-  // If this request is for a download endpoint, stream it through the proxy as an attachment
-  // so the user stays on fosnalic.pages.dev while the file downloads.
-  const requestedFullPath = new URL(targetUrl).pathname + new URL(targetUrl).search;
-  if (isDownloadPath(requestedFullPath)) {
+  if (isActualFileResponse && method === "POST") {
     const headers = new Headers(res.headers);
-    const filenameMatch =
-      headers.get("content-disposition")?.match(/filename\*?=(?:UTF-8'')?["']?([^"';]+)["']?/i);
-    const fallbackName = `download_${requestedFullPath.match(/id=([^&]+)/i)?.[1] || "file"}`;
-    const filename = filenameMatch ? filenameMatch[1] : fallbackName;
-
     if (!headers.get("content-disposition")) {
-      headers.set("Content-Disposition", `attachment; filename="${filename}"`);
-    }
-    if (!headers.get("content-type") || headers.get("content-type").includes("text/html")) {
-      headers.set("Content-Type", "application/octet-stream");
+      const idMatch = rawPath.match(/[?&]id=([^&]+)/i);
+      headers.set("Content-Disposition", `attachment; filename="download_${idMatch ? idMatch[1] : "file"}"`);
     }
     headers.set("Cache-Control", "no-cache");
-
     return new Response(res.body, {
       status: res.status,
       headers,
     });
   }
 
-  const contentType = res.headers.get("content-type") || "";
-  if (!contentType.includes("text/html")) {
+  if (!contentType.toLowerCase().includes("text/html")) {
     const headers = new Headers(res.headers);
     headers.set("Cache-Control", "public, max-age=3600");
     return new Response(res.body, {
@@ -103,7 +104,22 @@ export async function onRequest(context) {
     html = html.replace(/<head([^>]*)>/i, `<head$1><base href="${targetUrl}">`);
   }
 
-  // 4. Rewrite src and href attributes (keep downloads routed through /api/proxy in-frame)
+  // 4. Ensure <form> tags without an action submit to the proxied current page,
+  // and rewrite <form action="..."> through /api/proxy
+  html = html.replace(/<form\b([^>]*)>/gi, (match, attrs) => {
+    if (/\baction\s*=/i.test(attrs)) {
+      return match.replace(/\baction=["']([^"']*)["']/i, (aMatch, actionVal) => {
+        const resolved = new URL(actionVal || rawPath, targetUrl);
+        if (resolved.origin === new URL(TARGET).origin) {
+          return `action="${toProxyUrl(actionVal || rawPath)}"`;
+        }
+        return aMatch;
+      });
+    }
+    return `<form${attrs} action="${PROXY_BASE}/api/proxy?path=${encodeURIComponent(rawPath)}">`;
+  });
+
+  // 5. Rewrite src and href attributes
   html = html.replace(/\b(src|href)=["']([^"']+)["']/gi, (match, attr, val) => {
     if (
       !val ||
@@ -121,10 +137,6 @@ export async function onRequest(context) {
     const resolved = new URL(val, targetUrl);
     const sameOrigin = resolved.origin === new URL(TARGET).origin;
 
-    if (attr.toLowerCase() === "href" && sameOrigin && isDownloadLink(val, resolved)) {
-      return `href="${toProxyUrl(val)}" target="_self"`;
-    }
-
     if (attr.toLowerCase() === "src" || isAsset(resolved.pathname)) {
       return `${attr}="${toAssetUrl(val)}"`;
     }
@@ -136,7 +148,7 @@ export async function onRequest(context) {
     return match;
   });
 
-  // 5. Rewrite remaining full twolekede.com URLs through /api/proxy
+  // 6. Rewrite remaining full twolekede.com URLs through /api/proxy
   html = html.replace(/https?:\/\/(?:www\.)?twolekede\.com([^\s"'<>`]*)/gi, (match, rest) => {
     const cleanRest = rest || "/";
     if (isAsset(cleanRest)) {
@@ -145,13 +157,13 @@ export async function onRequest(context) {
     return `${PROXY_BASE}/api/proxy?path=${encodeURIComponent(cleanRest)}`;
   });
 
-  // 6. Rewrite CSS url(...) references
+  // 7. Rewrite CSS url(...) references
   html = html.replace(/url\(\s*["']?([^"')]+)["']?\s*\)/gi, (match, u) => {
     if (u.startsWith("data:") || u.startsWith("http")) return match;
     return `url("${toAssetUrl(u)}")`;
   });
 
-  // 7. Rewrite common data-* navigation attributes
+  // 8. Rewrite common data-* navigation attributes
   html = html.replace(/\b(data-href|data-link|data-url|data-route)=["']([^"']+)["']/gi, (match, attr, val) => {
     if (val.startsWith("http") && !val.includes("twolekede.com")) return match;
     return `${attr}="${toProxyUrl(val)}"`;
