@@ -23,10 +23,10 @@ export async function onRequest(context) {
 
   const targetUrl = targetUrlObj.toString();
 
-  // Forward Range & conditional headers so interrupted downloads can resume seamlessly
+  // Forward Range & conditional headers so interrupted downloads resume from exact byte offset
   const upstreamHeaders = {
     "User-Agent": context.request.headers.get("User-Agent") || "Mozilla/5.0",
-    "Accept": context.request.headers.get("Accept") || "text/html,*/*;q=0.8",
+    "Accept": context.request.headers.get("Accept") || "*/*",
     "Referer": targetUrl,
   };
 
@@ -38,7 +38,8 @@ export async function onRequest(context) {
   const fetchInit = {
     method: method === "POST" ? "POST" : "GET",
     headers: upstreamHeaders,
-    redirect: "follow",
+    // Manual redirect handling so POST -> 302 file URL becomes a resumable GET download
+    redirect: "manual",
   };
 
   let bodyBuffer = null;
@@ -51,7 +52,6 @@ export async function onRequest(context) {
     fetchInit.body = bodyBuffer;
   }
 
-  // Retry helper for transient network drops between edge and origin
   async function fetchWithRetry(retries = 2, delayMs = 400) {
     let lastErr;
     for (let attempt = 0; attempt <= retries; attempt++) {
@@ -77,7 +77,10 @@ export async function onRequest(context) {
   try {
     res = await fetchWithRetry(2, 400);
   } catch {
-    // Graceful fallback page instead of crashing with a 1101 Worker error
+    // If a Range request fails mid-download, return 503 so browser pauses/retries instead of saving partial file
+    if (context.request.headers.has("range")) {
+      return new Response("Network interrupted", { status: 503 });
+    }
     const fallbackHtml = `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -108,41 +111,68 @@ export async function onRequest(context) {
     });
   }
 
-  const isAsset = (p) =>
-    /\.(css|js|mjs|png|jpg|jpeg|webp|gif|svg|ico|woff|woff2|ttf|eot|mp4|webm|mp3|wav|ogg|json|xml|apk|zip|pdf|rar|7z|exe|msi|tar|gz|bin|iso|doc|docx|xls|xlsx|ppt|pptx)(\?|$)/i.test(p);
+  // Handle upstream 301/302/303/307/308 redirects explicitly
+  if (res.status >= 300 && res.status < 400) {
+    const locationHeader = res.headers.get("location");
+    if (locationHeader) {
+      const redirectedUrl = new URL(locationHeader, targetUrl);
+      const targetOrigin = new URL(TARGET).origin;
 
-  const contentType = res.headers.get("content-type") || "";
-  const disposition = res.headers.get("content-disposition") || "";
+      // If redirected to a file URL on another CDN/storage host or same origin,
+      // route through /api/proxy with GET (303) so the browser can pause & resume with Range headers
+      const proxiedTarget =
+        redirectedUrl.origin === targetOrigin
+          ? `${PROXY_BASE}/api/proxy?path=${encodeURIComponent(redirectedUrl.pathname + redirectedUrl.search)}`
+          : `${PROXY_BASE}/api/proxy?url=${encodeURIComponent(redirectedUrl.toString())}`;
 
-  const isActualFileResponse =
-    res.status === 206 ||
-    disposition.toLowerCase().includes("attachment") ||
-    (!contentType.toLowerCase().includes("text/html") &&
-      !contentType.toLowerCase().includes("application/xhtml"));
-
-  // Stream file downloads with full Range/resumption headers preserved
-  if (isActualFileResponse && (method === "POST" || context.request.headers.has("range") || disposition.toLowerCase().includes("attachment"))) {
-    const headers = new Headers(res.headers);
-    if (!headers.get("content-disposition")) {
-      const idMatch = rawPath.match(/[?&]id=([^&]+)/i);
-      headers.set("Content-Disposition", `attachment; filename="download_${idMatch ? idMatch[1] : "file"}"`);
+      return Response.redirect(proxiedTarget, 303);
     }
-    if (!headers.get("accept-ranges")) {
-      headers.set("Accept-Ranges", "bytes");
+  }
+
+  // Support external CDN file URLs passed via ?url= from a 303 redirect above
+  const directExternalUrl = url.searchParams.get("url");
+  if (directExternalUrl) {
+    const extRes = await fetch(directExternalUrl, {
+      headers: upstreamHeaders,
+      redirect: "follow",
+    });
+    const extHeaders = new Headers(extRes.headers);
+    if (!extHeaders.get("accept-ranges")) extHeaders.set("Accept-Ranges", "bytes");
+    if (!extHeaders.get("content-disposition")) {
+      const cleanName = new URL(directExternalUrl).pathname.split("/").pop() || "video.mp4";
+      extHeaders.set("Content-Disposition", `attachment; filename="${cleanName}"`);
     }
-    headers.set("Cache-Control", "no-store");
-    return new Response(res.body, {
-      status: res.status,
-      headers,
+    return new Response(extRes.body, {
+      status: extRes.status,
+      headers: extHeaders,
     });
   }
 
-  if (!contentType.toLowerCase().includes("text/html")) {
+  const contentType = (res.headers.get("content-type") || "").toLowerCase();
+  const disposition = (res.headers.get("content-disposition") || "").toLowerCase();
+
+  // NEVER treat an HTML response as a binary file download (prevents saving 13.37KB HTML error pages as .mp4)
+  const isHtml = contentType.includes("text/html") || contentType.includes("application/xhtml");
+
+  if (!isHtml) {
     const headers = new Headers(res.headers);
     if (!headers.get("accept-ranges")) {
       headers.set("Accept-Ranges", "bytes");
     }
-    headers.set("Cache-Control", "public, max-age=3600");
+    // Preserve Content-Length so browser detects incomplete downloads instead of marking partial files finished
+    const contentLength = res.headers.get("content-length");
+    if (contentLength) {
+      headers.set("Content-Length", contentLength);
+    }
+    if (
+      !disposition.includes("attachment") &&
+      (contentType.startsWith("video/") ||
+        contentType.startsWith("audio/") ||
+        contentType.includes("application/octet-stream"))
+    ) {
+      const pathFilename = targetUrlObj.pathname.split("/").pop() || "download.mp4";
+      headers.set("Content-Disposition", `attachment; filename="${pathFilename}"`);
+    }
     return new Response(res.body, {
       status: res.status,
       headers,
@@ -150,6 +180,9 @@ export async function onRequest(context) {
   }
 
   let html = await res.text();
+
+  const isAsset = (p) =>
+    /\.(css|js|mjs|png|jpg|jpeg|webp|gif|svg|ico|woff|woff2|ttf|eot|mp4|webm|mp3|wav|ogg|json|xml|apk|zip|pdf|rar|7z|exe|msi|tar|gz|bin|iso|doc|docx|xls|xlsx|ppt|pptx)(\?|$)/i.test(p);
 
   const toProxyUrl = (href) => {
     try {
