@@ -13,6 +13,22 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    background: #181818;
+  }
+  #netBanner {
+    display: none;
+    background: #b91c1c;
+    color: #fff;
+    font-family: system-ui, sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: center;
+    padding: 6px 12px;
+    flex-shrink: 0;
+    z-index: 9999;
+  }
+  #netBanner.reconnected {
+    background: #047857;
   }
   iframe {
     width: 100%;
@@ -24,10 +40,31 @@
 </style>
 </head>
 <body>
+<div id="netBanner">You are offline. Waiting for connection to resume…</div>
 <iframe id="viewer" allowfullscreen></iframe>
 <script>
+  const viewer = document.getElementById("viewer");
+  const banner = document.getElementById("netBanner");
   const page = new URLSearchParams(location.search).get("page") || "/";
-  document.getElementById("viewer").src = "/api/proxy?path=" + encodeURIComponent(page);
+  const initialSrc = "/api/proxy?path=" + encodeURIComponent(page);
+
+  viewer.src = initialSrc;
+
+  function updateNetworkState() {
+    if (!navigator.onLine) {
+      banner.textContent = "Network disconnected. Keeping page open until connection returns…";
+      banner.classList.remove("reconnected");
+      banner.style.display = "block";
+    } else if (banner.style.display === "block") {
+      banner.textContent = "Back online — connection restored.";
+      banner.classList.add("reconnected");
+      setTimeout(() => { banner.style.display = "none"; }, 2500);
+    }
+  }
+
+  window.addEventListener("offline", updateNetworkState);
+  window.addEventListener("online", updateNetworkState);
+  if (!navigator.onLine) updateNetworkState();
 </script>
 </body>
 </html>
