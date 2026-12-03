@@ -10,8 +10,19 @@ export async function onRequest(context) {
     rawPath = "/" + rawPath;
   }
 
-  const targetUrl = new URL(rawPath, TARGET).toString();
+  const targetUrlObj = new URL(rawPath, TARGET);
   const method = context.request.method.toUpperCase();
+
+  // Forward extra query parameters (such as ?q= from GET search forms) to targetUrl
+  if (method === "GET") {
+    for (const [key, val] of url.searchParams.entries()) {
+      if (key !== "path" && !targetUrlObj.searchParams.has(key)) {
+        targetUrlObj.searchParams.set(key, val);
+      }
+    }
+  }
+
+  const targetUrl = targetUrlObj.toString();
 
   const fetchInit = {
     method: method === "POST" ? "POST" : "GET",
@@ -39,8 +50,6 @@ export async function onRequest(context) {
   const contentType = res.headers.get("content-type") || "";
   const disposition = res.headers.get("content-disposition") || "";
 
-  // Only treat as a binary/file download if the upstream server actually sends a file
-  // (non-HTML content-type or explicit attachment header)
   const isActualFileResponse =
     disposition.toLowerCase().includes("attachment") ||
     (!contentType.toLowerCase().includes("text/html") &&
@@ -104,19 +113,34 @@ export async function onRequest(context) {
     html = html.replace(/<head([^>]*)>/i, `<head$1><base href="${targetUrl}">`);
   }
 
-  // 4. Ensure <form> tags without an action submit to the proxied current page,
-  // and rewrite <form action="..."> through /api/proxy
-  html = html.replace(/<form\b([^>]*)>/gi, (match, attrs) => {
+  // 4. Rewrite <form> actions and add hidden "path" input for GET forms so query params survive
+  html = html.replace(/<form\b([^>]*)>([\s\S]*?)<\/form>/gi, (match, attrs, inner) => {
+    const methodMatch = attrs.match(/\bmethod=["']([^"']*)["']/i);
+    const formMethod = (methodMatch?.[1] || "GET").toUpperCase();
+
+    let resolvedActionPath = rawPath;
+    let updatedAttrs = attrs;
+
     if (/\baction\s*=/i.test(attrs)) {
-      return match.replace(/\baction=["']([^"']*)["']/i, (aMatch, actionVal) => {
+      updatedAttrs = attrs.replace(/\baction=["']([^"']*)["']/i, (aMatch, actionVal) => {
         const resolved = new URL(actionVal || rawPath, targetUrl);
         if (resolved.origin === new URL(TARGET).origin) {
-          return `action="${toProxyUrl(actionVal || rawPath)}"`;
+          resolvedActionPath = resolved.pathname + resolved.search;
+          return `action="${PROXY_BASE}/api/proxy?path=${encodeURIComponent(resolvedActionPath)}"`;
         }
         return aMatch;
       });
+    } else {
+      updatedAttrs = `${attrs} action="${PROXY_BASE}/api/proxy?path=${encodeURIComponent(rawPath)}"`;
     }
-    return `<form${attrs} action="${PROXY_BASE}/api/proxy?path=${encodeURIComponent(rawPath)}">`;
+
+    let updatedInner = inner;
+    if (formMethod === "GET" && !/name=["']path["']/i.test(inner)) {
+      const escapedPath = resolvedActionPath.replace(/"/g, "&quot;");
+      updatedInner = `<input type="hidden" name="path" value="${escapedPath}">${inner}`;
+    }
+
+    return `<form${updatedAttrs}>${updatedInner}</form>`;
   });
 
   // 5. Rewrite src and href attributes
