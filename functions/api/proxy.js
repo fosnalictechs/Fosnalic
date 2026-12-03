@@ -29,7 +29,6 @@ export async function onRequest(context) {
 
   const targetUrl = targetUrlObj.toString();
 
-  // Build clean download filename with "Fosnalic Techs" instead of Twolekede / twolekede.com
   function formatDownloadFilename(rawName, fallbackExt = ".mp4") {
     let name = decodeURIComponent(String(rawName || "").trim());
     name = name.split(/[?#]/)[0];
@@ -40,7 +39,6 @@ export async function onRequest(context) {
       name = idMatch ? `file_${idMatch[1]}${fallbackExt}` : `download${fallbackExt}`;
     }
 
-    // Separate extension if present
     let base = name;
     let ext = "";
     const dotIdx = name.lastIndexOf(".");
@@ -51,7 +49,6 @@ export async function onRequest(context) {
       ext = fallbackExt;
     }
 
-    // Replace Twolekede / Twolekedde / twolekede.com (with surrounding separators) with Fosnalic Techs
     base = base
       .replace(/[\s._-]*twoleked+e(?:\.com)?[\s._-]*/gi, ` ${BRAND_REPLACEMENT} `)
       .replace(/\s+/g, " ")
@@ -63,7 +60,6 @@ export async function onRequest(context) {
       base = `${base} - ${BRAND_REPLACEMENT}`;
     }
 
-    // Sanitize characters unsafe in Content-Disposition filenames
     const safeBase = base.replace(/["\\/\r\n]/g, "").trim();
     const safeExt = ext.replace(/[^a-zA-Z0-9.]/g, "") || fallbackExt;
     return `${safeBase}${safeExt}`;
@@ -105,7 +101,6 @@ export async function onRequest(context) {
       .replaceAll(OLD.toLowerCase(), NEW);
   }
 
-  // Forward Range & conditional headers so interrupted downloads resume from exact byte offset
   const upstreamHeaders = {
     "User-Agent": context.request.headers.get("User-Agent") || "Mozilla/5.0",
     "Accept": context.request.headers.get("Accept") || "*/*",
@@ -191,7 +186,6 @@ export async function onRequest(context) {
     });
   }
 
-  // Handle upstream 301/302/303/307/308 redirects explicitly
   if (res.status >= 300 && res.status < 400) {
     const locationHeader = res.headers.get("location");
     if (locationHeader) {
@@ -207,7 +201,6 @@ export async function onRequest(context) {
     }
   }
 
-  // Support external CDN file URLs passed via ?url= from a 303 redirect above
   const directExternalUrl = url.searchParams.get("url");
   if (directExternalUrl) {
     const extRes = await fetch(directExternalUrl, {
@@ -227,7 +220,6 @@ export async function onRequest(context) {
   const contentType = (res.headers.get("content-type") || "").toLowerCase();
   const disposition = (res.headers.get("content-disposition") || "").toLowerCase();
 
-  // NEVER treat an HTML response as a binary file download
   const isHtml = contentType.includes("text/html") || contentType.includes("application/xhtml");
 
   if (!isHtml) {
@@ -278,7 +270,7 @@ export async function onRequest(context) {
     }
   };
 
-  // 1. Replace Telegram/WhatsApp links and brand text everywhere in HTML/scripts/attributes
+  // 1. Replace Telegram/WhatsApp links and brand text everywhere
   html = applyGlobalLinkAndBrandReplacements(html);
 
   // 2. Ensure viewport is set
@@ -324,7 +316,7 @@ export async function onRequest(context) {
     return `<form${updatedAttrs}>${updatedInner}</form>`;
   });
 
-  // 5. Rewrite src and href attributes (preserving replaced Telegram/WhatsApp external links)
+  // 5. Rewrite src and href attributes
   html = html.replace(/\b(src|href)=["']([^"']+)["']/gi, (match, attr, val) => {
     if (
       !val ||
@@ -336,10 +328,11 @@ export async function onRequest(context) {
       return match;
     }
     if (
-      val.startsWith("https://t.me/fosnalictech") ||
-      val.startsWith("https://whatsapp.com/channel/0029VbE1rSp6RGJCUrvObb0p")
+      val.startsWith("https://t.me/") ||
+      val.startsWith("https://whatsapp.com/") ||
+      val.startsWith("https://www.whatsapp.com/")
     ) {
-      return `${attr}="${val}"`;
+      return `${attr}="${val}" target="_blank" rel="noopener noreferrer"`;
     }
     if (val.includes("/api/proxy")) {
       return match;
@@ -359,7 +352,25 @@ export async function onRequest(context) {
     return match;
   });
 
-  // 6. Rewrite remaining full twolekede.com URLs
+  // 6. Ensure any <a> pointing to t.me or whatsapp.com opens outside the iframe
+  html = html.replace(/<a\b([^>]*)>/gi, (match, attrs) => {
+    const hrefMatch = attrs.match(/\bhref=["']([^"']+)["']/i);
+    if (!hrefMatch) return match;
+    const hrefVal = hrefMatch[1];
+    if (
+      hrefVal.startsWith("https://t.me/") ||
+      hrefVal.startsWith("https://whatsapp.com/") ||
+      hrefVal.startsWith("https://www.whatsapp.com/")
+    ) {
+      const cleanedAttrs = attrs
+        .replace(/\s*\btarget=["'][^"']*["']/gi, "")
+        .replace(/\s*\brel=["'][^"']*["']/gi, "");
+      return `<a${cleanedAttrs} target="_blank" rel="noopener noreferrer">`;
+    }
+    return match;
+  });
+
+  // 7. Rewrite remaining full twolekede.com URLs
   html = html.replace(/https?:\/\/(?:www\.)?twolekede\.com([^\s"'<>`]*)/gi, (match, rest) => {
     const cleanRest = rest || "/";
     if (isAsset(cleanRest)) {
@@ -368,17 +379,18 @@ export async function onRequest(context) {
     return `${PROXY_BASE}/api/proxy?path=${encodeURIComponent(cleanRest)}`;
   });
 
-  // 7. Rewrite CSS url(...) references
+  // 8. Rewrite CSS url(...) references
   html = html.replace(/url\(\s*["']?([^"')]+)["']?\s*\)/gi, (match, u) => {
     if (u.startsWith("data:") || u.startsWith("http")) return match;
     return `url("${toAssetUrl(u)}")`;
   });
 
-  // 8. Rewrite common data-* navigation attributes
+  // 9. Rewrite common data-* navigation attributes
   html = html.replace(/\b(data-href|data-link|data-url|data-route)=["']([^"']+)["']/gi, (match, attr, val) => {
     if (
-      val.startsWith("https://t.me/fosnalictech") ||
-      val.startsWith("https://whatsapp.com/channel/0029VbE1rSp6RGJCUrvObb0p")
+      val.startsWith("https://t.me/") ||
+      val.startsWith("https://whatsapp.com/") ||
+      val.startsWith("https://www.whatsapp.com/")
     ) {
       return match;
     }
