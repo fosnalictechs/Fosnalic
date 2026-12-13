@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <link rel="icon" type="image/png" href="/logo.png">
-<link rel="canonical" href="https://fosnalic.vercel.app/" />
+<link rel="canonical" href=" "/>
 <title>FOSNALIC Techs — Professional ICT Solutions</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="description" content="FOSNALIC Techs builds reliable websites, software, and mobile experiences, with distinctive brand systems and practical ICT solutions—from first thought to full launch.">
@@ -12,6 +12,17 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://fosnalic.pages.dev/">
 <meta name="twitter:card" content="summary">
+<link rel="canonical" href="" id="dynamic-canonical" />
+<script>
+  (function() {
+    var canonical = document.getElementById('dynamic-canonical');
+    if (canonical) {
+      var cleanPath = window.location.pathname;
+      // Keep / as / , keep .html as is
+      canonical.href = window.location.origin + cleanPath;
+    }
+  })();
+</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"LocalBusiness","name":"FOSNALIC Techs","url":"https://fosnalic.pages.dev/","description":"FOSNALIC Techs builds reliable websites, software, and mobile experiences, with distinctive brand systems and practical ICT solutions.","address":{"@type":"PostalAddress","addressLocality":"Kampala","addressCountry":"UG"}}</script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
 <style>
