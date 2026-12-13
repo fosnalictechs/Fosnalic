@@ -28,4 +28,4 @@ Allow: /
 User-agent: CCBot
 Allow: /
 
-Sitemap: https://fosnalic.vercel.app/sitemap.xml
+Sitemap: https://fosnalictechs.dpdns.org/sitemap-dpdns.xml
