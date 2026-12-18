@@ -1,0 +1,103 @@
+<!doctype html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fosnalic Proxy</title>
+<style>
+body{font-family:sans-serif;background:#0f172a;color:#fff;margin:0;padding:16px}
+.card{max-width:650px;margin:auto;background:linear-gradient(135deg,#1e293b,#7c3aed);padding:18px;border-radius:18px}
+input,select,textarea,button{width:100%;padding:14px;margin:8px 0;border:0;border-radius:12px;box-sizing:border-box;font-size:16px}
+button{background:#f59e0b;font-weight:bold}
+.green{background:#22c55e}.gray{background:#e5e7eb}.blue{background:#38bdf8}
+textarea{height:90px;word-break:break-all}
+iframe{width:100%;height:65vh;border:0;background:#fff;border-radius:12px;margin-top:12px}
+label{font-weight:bold}
+</style>
+</head>
+<body>
+<div class="card">
+<h2>🌐 Fosnalic Proxy</h2>
+
+<label>1. Choose Proxy</label>
+<select id="proxy">
+  <option value="https://fosnalic.pages.dev/api/proxy?url=">Fosnalic Pages - Video / Download</option>
+  <option value="https://api.allorigins.win/raw?url=">AllOrigins - Website</option>
+  <option value="https://api.codetabs.com/v1/proxy?quest=">CodeTabs - Website / File</option>
+  <option value="https://corsproxy.io/?url=">CorsProxy.io - Website</option>
+  <option value="https://cors.eu.org/">CORS EU - Website</option>
+  <option value="custom">Custom Proxy...</option>
+</select>
+
+<input id="custom" placeholder="Custom proxy e.g. https://example.com/api/proxy?url=" style="display:none">
+
+<label>2. Enter Website / Video Link</label>
+<input id="site" placeholder="https://example.com or video link">
+<button class="gray" id="paste">📋 Paste Link</button>
+
+<label>3. Generated Proxy Link</label>
+<textarea id="out" readonly placeholder="Proxy link will appear here"></textarea>
+
+<button id="make">🔗 Make Proxy Link</button>
+<button class="green" id="open">🚀 Open via Proxy</button>
+<button class="blue" id="preview">👁 Preview Here</button>
+<button class="gray" id="copy">📋 Copy Proxy Link</button>
+<p id="status"></p>
+</div>
+
+<iframe id="frame" style="display:none"></iframe>
+
+<script>
+const $ = id => document.getElementById(id);
+
+$("proxy").onchange = () => {
+  $("custom").style.display = $("proxy").value === "custom" ? "block" : "none";
+  make();
+};
+$("site").oninput = make;
+$("custom").oninput = make;
+
+function make(){
+  let u = $("site").value.trim();
+  if(!u){ $("out").value=""; return ""; }
+  if(!u.startsWith("http://") && !u.startsWith("https://")) u = "https://" + u;
+
+  let p = $("proxy").value === "custom" ? $("custom").value.trim() : $("proxy").value;
+  if(!p){ $("status").textContent="Enter custom proxy"; return ""; }
+
+  // This creates your format: proxy?url=https%3A%2F%2F...
+  const link = p + encodeURIComponent(u);
+  $("out").value = link;
+  return link;
+}
+
+$("make").onclick = () => {
+  if(make()) $("status").textContent = "Link made ✅";
+};
+
+$("open").onclick = () => {
+  const link = make();
+  if(link) window.open(link, "_blank");
+};
+
+$("preview").onclick = () => {
+  const link = make();
+  if(!link) return;
+  $("frame").style.display = "block";
+  $("frame").src = link;
+  $("status").textContent = "If blank/downloading, that proxy is for download, choose AllOrigins/CodeTabs for website";
+};
+
+$("copy").onclick = async () => {
+  const link = make();
+  if(!link) return;
+  await navigator.clipboard.writeText(link);
+  $("status").textContent = "Copied ✅";
+};
+
+$("paste").onclick = async () => {
+  try{ $("site").value = await navigator.clipboard.readText(); make(); }
+  catch(e){ alert("Tap box and paste manually"); }
+};
+</script>
+</body>
+</html>
