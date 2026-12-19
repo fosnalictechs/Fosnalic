@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>🎄 Christmas Wish | Fosnalic Techs</title>
+
+<!-- Link preview picture + description -->
+<meta name="description" content="🎁 Someone made a special Christmas wish for you. Tap to open your gift, music and blessing! ✨">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Fosnalic Techs">
+<meta property="og:title" content="🎄 A Christmas Wish For You!">
+<meta property="og:description" content="🎁 Someone made a special Christmas wish for you. Tap to open your gift, music and blessing! ✨">
+<meta property="og:image" content="https://images.unsplash.com/photo-1512389142860-9c449e58a543?w=1200&h=630&fit=crop&auto=format">
+<meta property="og:image:secure_url" content="https://images.unsplash.com/photo-1512389142860-9c449e58a543?w=1200&h=630&fit=crop&auto=format">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Merry Christmas">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="🎄 A Christmas Wish For You!">
+<meta name="twitter:description" content="🎁 Tap to open your special Christmas gift, music and blessing! ✨">
+<meta name="twitter:image" content="https://images.unsplash.com/photo-1512389142860-9c449e58a543?w=1200&h=630&fit=crop&auto=format">
+
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Arial,sans-serif;color:#fff;text-align:center;background:radial-gradient(circle at top,#8b0000,#120202 75%);min-height:100vh;overflow-x:hidden}
+body.xmas{background:radial-gradient(circle at top,#b8860b,#400000 55%,#061806)}
+#snow{position:fixed;inset:0;pointer-events:none;z-index:3}
+.wrap{position:relative;z-index:2;max-width:680px;margin:auto;padding:18px 15px 110px}
+.logo{display:inline-block;color:#ffd966;text-decoration:none;font-weight:bold;letter-spacing:2px;font-size:14px;border:1px solid #ffd96666;padding:8px 16px;border-radius:999px;background:#00000055}
+.lights{font-size:22px;letter-spacing:7px;margin-top:14px;animation:blink .9s infinite alternate}
+@keyframes blink{from{opacity:.4}to{opacity:1}}
+h1{font-size:clamp(38px,9vw,64px);margin:10px;color:#ffd966;text-shadow:0 0 22px red}
+.card{background:rgba(20,0,0,.55);border:1px solid #ffffff44;border-radius:24px;padding:23px;margin:18px 0}
+.hero{width:100%;height:210px;object-fit:cover;border-radius:18px}
+.tree{font-size:92px;animation:float 2.6s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-10px)}}
+.name{color:#7cfc98;font-size:29px;font-weight:bold;word-break:break-word}
+#type{font-size:20px;line-height:1.65;min-height:66px;color:#fff7cc}
+#count{font-size:19px;font-weight:bold;color:#ffd966;line-height:1.6}
+input{width:100%;padding:15px;margin:8px 0;border:0;border-radius:14px;font-size:17px}
+button,a.btn{display:block;width:100%;padding:15px;margin:10px 0;border:0;border-radius:14px;font-size:17px;font-weight:bold;cursor:pointer;text-decoration:none;color:#fff;background:#c40000}
+.green{background:#078838!important}.gold{background:#e6a800!important;color:#221500!important}.blue{background:#1266d6!important}
+#gift{font-size:86px;cursor:pointer}
+#secret{display:none;font-size:21px;color:#ffe89a;line-height:1.65}
+.floatWord{position:fixed;bottom:-40px;z-index:1;font-weight:bold;color:#ffffffbb;pointer-events:none;animation:rise linear forwards;will-change:transform,opacity}
+@keyframes rise{to{transform:translateY(-115vh);opacity:0}}
+#powered{position:fixed;right:14px;bottom:14px;width:178px;height:58px;z-index:99;border-radius:16px;overflow:hidden;box-shadow:0 8px 24px #000b}
+#powered iframe{width:100%;height:100%;border:0;pointer-events:none}
+#powered a{position:absolute;inset:0;cursor:pointer}
+.small{opacity:.88;font-size:14px}
+</style></head>
+<body>
+<canvas id="snow"></canvas>
+<div class="wrap">
+<a class="logo" href="index.html">⚡ FOSNALIC TECHS</a>
+<div class="lights">🔴🟡🟢🔵🟣🟡🔴</div>
+<div class="tree" id="tree">🎄</div>
+<h1 id="title">Merry Christmas</h1>
+
+<div class="card">
+<img class="hero" src="https://images.unsplash.com/photo-1512389142860-9c449e58a543?w=1200&h=630&fit=crop&auto=format" alt="Merry Christmas">
+<p id="intro">🎁 A special Christmas wish for</p>
+<div class="name" id="toName">You</div>
+<p id="type"></p>
+<p>With love from</p><div class="name" id="fromName">Someone Special</div>
+<p id="count"></p>
+<div id="gift" onclick="openGift()">🎁</div>
+<p class="small">Tap the gift to open your blessing</p>
+<div id="secret"></div>
+<button class="gold" id="musicBtn" onclick="toggleMusic()">🎵 Music Starting...</button>
+<button onclick="nextSong()">⏭ Next Song</button>
+<button onclick="newWish()">✨ Another Wish</button>
+</div>
+
+<div class="card">
+<h2>💌 Send a Wish to Someone</h2>
+<input id="yourName" placeholder="Your name">
+<input id="friendName" placeholder="Friend / family name">
+<button onclick="makeLink()">✨ Create My Wish Link</button>
+<input id="link" readonly placeholder="Your personalized link appears here">
+<button class="blue" onclick="copyLink()">📋 Copy Link</button>
+<a class="btn green" id="wa" target="_blank">💬 Send on WhatsApp</a>
+<button onclick="sharePage()">📤 Share to Other Apps</button>
+</div>
+<p class="small">Made with ❤️ by Fosnalic Techs</p>
+</div>
+
+<div id="powered" title="Open Fosnalic Techs Home">
+<iframe loading="lazy" srcdoc="<body style='margin:0;font-family:Arial;background:linear-gradient(135deg,#c40000,#078838);color:white;text-align:center;padding:8px'><b>⚡ Powered by</b><br><b style='color:#ffd966'>Fosnalic Techs</b><br><small>👆 Click to open Home</small></body>"></iframe>
+<a href="index.html" aria-label="Open Fosnalic Techs home"></a>
+</div>
+
+<script>
+const q=new URLSearchParams(location.search);
+fromName.textContent=q.get('from')||'Someone Special';
+toName.textContent=q.get('to')||'You';
+const n0=new Date(),isXmas=n0.getMonth()==11&&n0.getDate()==25;
+const wishes=[
+"May your Christmas be filled with love, peace, good health and laughter. ✨",
+"May God bless you and your family this Christmas and always. 🙏",
+"Wishing you joy in your heart, success in your hands, and good news at your door. 🌟",
+"May this season bring you healing, favour, and beautiful surprises. 🎁",
+"Merry Christmas! May the New Year open greater doors for you. 🎉"];
+if(isXmas){document.body.classList.add('xmas');tree.textContent='🎅🎄🎁';title.textContent='🎉 Merry Christmas! 🎉';
+intro.textContent='🎅 TODAY IS CHRISTMAS! A special wish for';
+wishes.unshift("🎄 TODAY IS CHRISTMAS! Rejoice! Joy is here, and your blessing has arrived! ✨🙏");}
+
+let wi=0,ty;
+function typeWish(){const t=wishes[wi%wishes.length];let i=0;type.textContent='';clearInterval(ty);
+ty=setInterval(()=>{type.textContent=t.slice(0,++i);if(i>=t.length)clearInterval(ty)},40)}
+function newWish(){wi++;typeWish();burst()}
+typeWish();setInterval(()=>{if(!document.hidden){wi++;typeWish()}},10000);
+
+function openGift(){secret.style.display='block';gift.textContent='🎉';
+secret.innerHTML=isXmas?"🌟 <b>Christmas Day Blessing:</b> Today, happiness will locate you, favour will speak for you, and good news will enter your home. Merry Christmas! 🙏🎄":
+"🌟 <b>Your Blessing:</b> Happiness will find you, doors will open for you, and this season will bring you good news. Amen! 🙏";burst()}
+
+setInterval(()=>{const now=new Date();let target=new Date(now.getFullYear(),11,25);
+if(now.getMonth()==11&&now.getDate()==25){count.innerHTML='🎅🎉 TODAY IS CHRISTMAS! 🎉🎄<br>Enjoy your day!';return}
+if(now>new Date(now.getFullYear(),11,26))target=new Date(now.getFullYear()+1,11,25);
+let d=target-now;count.textContent=`⏳ ${Math.floor(d/864e5)} days, ${Math.floor(d/36e5)%24} hrs, ${Math.floor(d/6e4)%60} mins, ${Math.floor(d/1e3)%60} secs to Christmas`},1000);
+
+function makeLink(){const a=yourName.value.trim(),b=friendName.value.trim();if(!a||!b)return alert('Enter both names');
+link.value=`${location.origin}${location.pathname}?from=${encodeURIComponent(a)}&to=${encodeURIComponent(b)}`;
+wa.href=`https://wa.me/?text=${encodeURIComponent('🎄 '+b+', I made a Christmas wish for you! Open it: '+link.value)}`}
+async function copyLink(){if(!link.value)makeLink();await navigator.clipboard.writeText(link.value);alert('Link copied!')}
+async function sharePage(){if(!link.value)makeLink();navigator.share?await navigator.share({title:'Merry Christmas',text:'🎄 I made a Christmas wish for you!',url:link.value}):copyLink()}
+
+const words=['🎄 Merry Christmas','✨ Joy','❤️ Love','🙏 Peace','🎁 Blessing','🌟 Favour'];
+setInterval(()=>{if(document.hidden)return;const s=document.createElement('span');s.className='floatWord';
+s.textContent=words[Math.random()*words.length|0];s.style.left=Math.random()*82+'vw';
+s.style.fontSize=15+Math.random()*14+'px';s.style.animationDuration='9s';
+document.body.appendChild(s);setTimeout(()=>s.remove(),9200)},2600);
+
+// Light snow, anti-freeze
+const c=snow,x=c.getContext('2d');let W,H,flakes=[];
+function resize(){W=c.width=innerWidth;H=c.height=innerHeight}resize();addEventListener('resize',resize);
+const MAX=innerWidth<600?45:70;
+for(let i=0;i<MAX;i++)flakes.push({x:Math.random()*innerWidth,y:Math.random()*innerHeight,r:1+Math.random()*2.4,s:.5+Math.random()*1.2});
+function burst(){for(let i=0;i<35;i++)flakes.push({x:innerWidth/2,y:innerHeight/2,r:2+Math.random()*3,s:1+Math.random()*2})}
+(function draw(){requestAnimationFrame(draw);if(document.hidden)return;x.clearRect(0,0,W,H);x.fillStyle='#fff';x.beginPath();
+flakes.forEach(f=>{x.moveTo(f.x,f.y);x.arc(f.x,f.y,f.r,0,7);f.y+=f.s;if(f.y>H){f.y=-5;f.x=Math.random()*W}});x.fill();
+if(flakes.length>MAX)flakes.splice(0,flakes.length-MAX)})();
+
+// Music: Jingle Bells + We Wish You a Merry Christmas
+const F={C4:262,D4:294,E4:330,F4:349,G4:392,A4:440,B4:494,C5:523,D5:587,E5:659};
+const songs=[
+{name:'🔔 Jingle Bells',tempo:300,notes:[['E4',1],['E4',1],['E4',2],['E4',1],['E4',1],['E4',2],['E4',1],['G4',1],['C4',1.5],['D4',.5],['E4',4],['F4',1],['F4',1],['F4',1.5],['F4',.5],['F4',1],['E4',1],['E4',1],['E4',.5],['E4',.5],['E4',1],['D4',1],['D4',1],['E4',1],['D4',2],['G4',2]]},
+{name:'🎄 We Wish You a Merry Christmas',tempo:330,notes:[['G4',1],['C5',1],['C5',.5],['D5',.5],['C5',.5],['B4',.5],['A4',1],['A4',1],['A4',1],['D5',1],['D5',.5],['E5',.5],['D5',.5],['C5',.5],['B4',1],['G4',1],['G4',1],['E5',1],['E5',.5],['F4',.5],['E5',.5],['D5',.5],['C5',1],['A4',1],['G4',.5],['G4',.5],['A4',1],['D5',1],['B4',1],['C5',2]]}];
+let ctx,playing=false,song=0,noteTimer;
+function playNote(note,beats){const o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime,d=beats*songs[song].tempo/1000;
+o.type='sine';o.frequency.value=F[note];g.gain.setValueAtTime(.22,t);g.gain.exponentialRampToValueAtTime(.001,t+d);
+o.connect(g).connect(ctx.destination);o.start(t);o.stop(t+d);
+const o2=ctx.createOscillator(),g2=ctx.createGain();o2.type='triangle';o2.frequency.value=F[note]*2;
+g2.gain.setValueAtTime(.05,t);g2.gain.exponentialRampToValueAtTime(.001,t+d*.7);
+o2.connect(g2).connect(ctx.destination);o2.start(t);o2.stop(t+d)}
+function playSong(){if(!playing)return;let i=0;musicBtn.textContent='⏸ '+songs[song].name;
+const step=()=>{if(!playing)return;if(i>=songs[song].notes.length){song=(song+1)%songs.length;return playSong()}
+const [note,beats]=songs[song].notes[i++];playNote(note,beats);noteTimer=setTimeout(step,beats*songs[song].tempo)};step()}
+function startMusic(){if(playing)return;ctx=ctx||new(AudioContext||webkitAudioContext)();ctx.resume();playing=true;playSong()}
+function toggleMusic(){if(playing){playing=false;clearTimeout(noteTimer);musicBtn.textContent='🎵 Play Christmas Music'}else startMusic()}
+function nextSong(){song=(song+1)%songs.length;clearTimeout(noteTimer);playing?playSong():startMusic()}
+addEventListener('load',startMusic);
+['pointerdown','touchstart','keydown'].forEach(e=>addEventListener(e,startMusic,{once:true}));
+</script></body></html>
