@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video Clipper</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#111;color:#fff;margin:0;padding:20px}
+.box{max-width:560px;margin:auto;background:#1e1e1e;padding:20px;border-radius:14px}
+input,button{width:100%;box-sizing:border-box;padding:13px;margin:8px 0;border-radius:10px;border:1px solid #444;background:#2a2a2a;color:#fff;font-size:16px}
+button{background:#e50914;border:0;font-weight:700;cursor:pointer}
+button:disabled{opacity:.5}
+.row{display:flex;gap:10px}.row input{flex:1}
+#log{white-space:pre-wrap;font-size:12px;color:#bbb;max-height:180px;overflow:auto}
+a{color:#4da3ff}
+</style>
+</head>
+<body>
+<div class="box">
+<h2>Auto Clip Video</h2>
+<input id="url" placeholder="Paste video link .mp4">
+<div class="row">
+<input id="start" value="0:00" placeholder="Start 0:00">
+<input id="end" value="25:00" placeholder="End 25:00">
+</div>
+<button id="btn">Clip and Download</button>
+<p id="status"></p>
+<div id="result"></div>
+<pre id="log"></pre>
+</div>
+
+<script src="https://unpkg.com/@ffmpeg/ffmpeg@0.11.6/dist/ffmpeg.min.js"></script>
+<script>
+const { createFFmpeg, fetchFile } = FFmpeg;
+const ffmpeg = createFFmpeg({
+  log: true,
+  corePath: "https://unpkg.com/@ffmpeg/core@0.11.0/dist/ffmpeg-core.js"
+});
+const $ = id => document.getElementById(id);
+ffmpeg.setLogger(({message}) => { $("log").textContent += message + "\n"; });
+
+function parseTime(t){
+  const p = t.trim().split(":").map(Number);
+  if(p.some(isNaN)) throw new Error("Time must be like 0:00 or 1:25:00");
+  return p.reduce((a,b)=>a*60+b,0);
+}
+
+$("btn").onclick = async () => {
+  const btn = $("btn");
+  btn.disabled = true;
+  $("result").innerHTML = "";
+  try {
+    const url = $("url").value.trim();
+    if(!url) throw new Error("Paste a video link");
+    const start = parseTime($("start").value);
+    const end = parseTime($("end").value);
+    if(end <= start) throw new Error("End must be after start");
+
+    if(!ffmpeg.isLoaded()){
+      $("status").textContent = "Loading clipper engine...";
+      await ffmpeg.load();
+    }
+
+    $("status").textContent = "Downloading video... large files may take time";
+    ffmpeg.FS("writeFile", "input.mp4", await fetchFile(url));
+
+    $("status").textContent = "Clipping...";
+    await ffmpeg.run(
+      "-ss", String(start),
+      "-i", "input.mp4",
+      "-t", String(end-start),
+      "-c", "copy",
+      "-movflags", "+faststart",
+      "clip.mp4"
+    );
+
+    const data = ffmpeg.FS("readFile", "clip.mp4");
+    const blob = new Blob([data.buffer], {type:"video/mp4"});
+    const href = URL.createObjectURL(blob);
+    const name = `clip_${$("start").value.replaceAll(":","-")}_to_${$("end").value.replaceAll(":","-")}.mp4`;
+
+    $("result").innerHTML = `<a href="${href}" download="${name}">Download ${name} (${(blob.size/1048576).toFixed(1)} MB)</a>`;
+    $("status").textContent = "Done";
+    ffmpeg.FS("unlink","input.mp4");
+    ffmpeg.FS("unlink","clip.mp4");
+  } catch(e) {
+    $("status").textContent = "Error: " + e.message + " (often CORS blocked or file too large for phone memory)";
+  }
+  btn.disabled = false;
+};
+</script>
+</body>
+</html>
