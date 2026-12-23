@@ -227,7 +227,7 @@ footer{background:#000;color:var(--muted);padding:36px 0 60px;text-align:center;
 <div class="powered-badge">Powered by <a href="index.html" style="color:#1a365d;font-weight:800;text-decoration:none">FOSNALIC Techs</a></div>
 
 <footer><div class="container"><strong style="color:white">FOSNALIC Techs</strong><p style="margin-top:4px">possyshad@gmail.com<br>fosnalictechs@gmail.com</p><p style="font-size:12px;margin-top:8px">© 2026 By Possible Shadrach — Designing what matters. Building what lasts.</p></div></footer>
-<!-- 04 — FOSNALIC Techs & Possible Shadrach Photo Gallery (Blogger Hosted) -->
+<!-- 04 — FOSNALIC Techs & Possible Shadrach Photo Gallery (Domain-Adaptive + SEO) -->
 <style>
   .fosnalic-gallery-wrapper {
     max-width: 1120px;
@@ -258,7 +258,7 @@ footer{background:#000;color:var(--muted);padding:36px 0 60px;text-align:center;
     margin: 0;
     opacity: 0.8;
     font-size: 1rem;
-    max-width: 600px;
+    max-width: 650px;
   }
   .fosnalic-photo-grid {
     display: grid;
@@ -292,40 +292,85 @@ footer{background:#000;color:var(--muted);padding:36px 0 60px;text-align:center;
   }
 </style>
 
-<section id="gallery" class="fosnalic-gallery-wrapper">
+<section id="fosnalic-photos" class="fosnalic-gallery-wrapper">
   <div class="fosnalic-gallery-header">
-    <span class="fosnalic-gallery-tag">04 — Photo Gallery</span>
-    <h2>Possible Shadrach &amp; <em>FOSNALIC Techs</em></h2>
-    <p>Founder portraits, snapshots, and moments behind FOSNALIC Techs.</p>
+    <span class="fosnalic-gallery-tag">04 — Fosnalic Photos</span>
+    <h2>FOSNALIC Techs &amp; <em>Possible Shadrach</em> Photos</h2>
+    <p>Official Fosnalic photos, founder portraits of Possible Shadrach, and brand visuals.</p>
   </div>
-  <div id="fosnalic-grid" class="fosnalic-photo-grid"></div>
+
+  <div id="fosnalic-grid" class="fosnalic-photo-grid">
+    <!-- Static local images so search crawlers index them immediately on any domain -->
+    <figure class="fosnalic-photo-card">
+      <img src="shadrach.jpg" alt="Fosnalic photos — Possible Shadrach Founder of FOSNALIC Techs" loading="lazy" />
+      <figcaption>Possible Shadrach — Founder of FOSNALIC Techs</figcaption>
+    </figure>
+    <figure class="fosnalic-photo-card">
+      <img src="logo.png" alt="Fosnalic photos — FOSNALIC Techs Official Logo" style="object-fit: contain; padding: 1.5rem; background: rgba(0,0,0,0.2);" loading="lazy" />
+      <figcaption>FOSNALIC Techs — Official Brand Logo</figcaption>
+    </figure>
+  </div>
 </section>
 
 <script>
   (function() {
+    const currentOrigin = window.location.origin;
+    const currentPageUrl = window.location.href.split('#')[0];
     const base = ["https://", "blogger.", "google", "usercontent", ".com/img/b/R29vZ2xl/"].join("");
+
     const photos = [
-      { path: "AVvXsEh4S0C2zcbY18gwHPRdrOVVelgm1fYFe6VUm4z7cSeKa1_p2_y7VLkV7ytgIsMkDQ3iWA51Vlwk_FxGOdd7oc8tsmU5WeociY9RkYxLDKwAf79-Xe06DbOk4I5wyBMeLJ6Pr5YI2xgvSEFLWwqeLZhuG1ElpTOLT2SrBe1uF61GLPOqE2lMDlkElye60Wc/s1080/image16%20%281%29.jpg", caption: "Possible Shadrach — Founder" },
-      { path: "AVvXsEh0ToYk3fZKCkIC3szrnBsIGeW4WY_vXMTmIbxFyxuhyWmgFYEpi0LxXLG280Ktl8LUrDgNQaZeXb8IhY0pim8z7OdsSx_0DO17anTTGTsIvE2La6vv3NV81JaLGy4a1-9D8OzZrmS6xIzAg2WvqJiWnZ3h0b4pbr9x8AFi7OYNlJKbfMzfaszxAMU6ngM/s1080/b0417b3209734e25a95c8b57d8768239.jpg", caption: "Possible Shadrach — FOSNALIC Techs" },
-      { path: "AVvXsEjufTUgY-Gk3Skk4YA-5D_QXG4LsOQda58aUKAREYsIe-upQZSLRfK46YSW1R1Tfu0F02HKkDWasHSpiy7jxOYManiGyFeLO3iKBZ88jqxO0gaFjaAWEYSTgwjgirxfuTQnOmwcXuyvis7ExeXhUGAMKTvr4QD71KHoFC57ML6lwroTM6Sz1qOUHevgZZ4/s912/IMG-20251224-WA0102.jpg", caption: "Possible Shadrach" },
-      { path: "AVvXsEjPNDDNdbMpAbllQ6P4BMeiXz1u3AkdfImlWOY4xuqo62rcRy29Ey_rt7IT4CZQi24AWRyTrrQsDQ_h53INxyzjXRsUKMurnqdUSUF3iRqAqf5PK4ANt7OHktSpnvvF_f8b9Mzl-Wz-Em6cNkhuiiFHO0jbLrSkJEBf9VKHwZbACDQLqPeeOGBz5F_Msu4/s1080/IMG-20251218-WA0002.jpg", caption: "Possible Shadrach" },
-      { path: "AVvXsEgVPzERL7hHmfkS65mWVJ3UEN8OH_TWzXhfKCU9Lmg5mph8bGudgf871uRkCV4bn-fj2TP9MuHYpQkgI-Qn_f5oJY5dLf-aBQtl7rPQ_78nCX6wy2Bgi_GhLIz7H3Lr8Xe91KkWzmQgTKhj3lTIaQYu-OYy2BjoYTWCKisGbnMx3xIWh4NRxzXjSNMP54E/s1080/IMG-20251202-WA0022.jpg", caption: "Possible Shadrach" },
-      { path: "AVvXsEjZBf3xII1ux0omBfpagYnAdu0HSdoyhjj17GKPHXNchtBLLrxR8IgazK-dd1To48n6tW4ti5XxYm49P1UJy4HWGxljwNWxJEuHWADBJ33v2MqLDpXYWq9pr6-qTDVWdFEmGFW7oMvVkIwKiGRqQkNIGGbwoC55VyGbsMi6Sx8C4hxW33e-2ZlwHuw-o_g/s1080/IMG-20251202-WA0026.jpg", caption: "Possible Shadrach" },
-      { path: "AVvXsEj9NFKc2MQeiJ6_KjUVBpBbPoef1FIjPS9AA69PJyYjVZ5AvKe_YsalaVJQ4Z9XSGDxUIaIRk7HBPb_gg0ShyphenhyphenOiSUG6-NLpGCCJUsMtGNOVVikR6M66r_fVqp0ppLxtMycJ05Rrv8JjLjJP3dPC7wpqZfVZL-8XbiDyF41W3I9UY1YttXLLaiClUZWqC6c/s1080/IMG-20251202-WA0023.jpg", caption: "Possible Shadrach" },
-      { path: "AVvXsEgtQurTAXCbd-eIS29tNH4xw6p0UXP2EhmbXH9RLnn30mKl5uNnknsGCvCzbPMc7lreWwqv40TWgu8cn2r6urRILp31FaH7bntcMZBPrz9jaSpaBIWyEkYa79DGGJLfboLMXUnCmmLwLMR1NcgY3JS-kxd2FSwa5bGlQeCYrEjFZJfOc5FELq5bpD7I2Jk/s866/IMG-20251122-WA0016.jpg", caption: "Possible Shadrach" },
-      { path: "AVvXsEhoceM_5-cPDtir128Tws01GopvL2695C55rifySiVdARSxOCSJQCzd-SHQ80iehKKnli9R1WHYUh6ANovNcfgTqxhBPHb5a2HqfjFsykP3DH4tnjzatbw_2AdKp0yoYgeKceSmq5fWLPOemWFeG34Lm6qaqrAPPSNU7VExpSp8JsB7hemCmUewYusZGm0/s961/image2.jpg", caption: "Possible Shadrach" }
+      { path: "AVvXsEh4S0C2zcbY18gwHPRdrOVVelgm1fYFe6VUm4z7cSeKa1_p2_y7VLkV7ytgIsMkDQ3iWA51Vlwk_FxGOdd7oc8tsmU5WeociY9RkYxLDKwAf79-Xe06DbOk4I5wyBMeLJ6Pr5YI2xgvSEFLWwqeLZhuG1ElpTOLT2SrBe1uF61GLPOqE2lMDlkElye60Wc/s1080/image16%20%281%29.jpg", caption: "Possible Shadrach — Founder", alt: "Fosnalic photos — Possible Shadrach Founder" },
+      { path: "AVvXsEh0ToYk3fZKCkIC3szrnBsIGeW4WY_vXMTmIbxFyxuhyWmgFYEpi0LxXLG280Ktl8LUrDgNQaZeXb8IhY0pim8z7OdsSx_0DO17anTTGTsIvE2La6vv3NV81JaLGy4a1-9D8OzZrmS6xIzAg2WvqJiWnZ3h0b4pbr9x8AFi7OYNlJKbfMzfaszxAMU6ngM/s1080/b0417b3209734e25a95c8b57d8768239.jpg", caption: "Possible Shadrach — FOSNALIC Techs", alt: "Fosnalic photos — Possible Shadrach FOSNALIC Techs" },
+      { path: "AVvXsEjufTUgY-Gk3Skk4YA-5D_QXG4LsOQda58aUKAREYsIe-upQZSLRfK46YSW1R1Tfu0F02HKkDWasHSpiy7jxOYManiGyFeLO3iKBZ88jqxO0gaFjaAWEYSTgwjgirxfuTQnOmwcXuyvis7ExeXhUGAMKTvr4QD71KHoFC57ML6lwroTM6Sz1qOUHevgZZ4/s912/IMG-20251224-WA0102.jpg", caption: "Possible Shadrach — Studio Portrait", alt: "Fosnalic photos — Possible Shadrach Portrait" },
+      { path: "AVvXsEjPNDDNdbMpAbllQ6P4BMeiXz1u3AkdfImlWOY4xuqo62rcRy29Ey_rt7IT4CZQi24AWRyTrrQsDQ_h53INxyzjXRsUKMurnqdUSUF3iRqAqf5PK4ANt7OHktSpnvvF_f8b9Mzl-Wz-Em6cNkhuiiFHO0jbLrSkJEBf9VKHwZbACDQLqPeeOGBz5F_Msu4/s1080/IMG-20251218-WA0002.jpg", caption: "Possible Shadrach — FOSNALIC Techs", alt: "Fosnalic photos — Possible Shadrach" },
+      { path: "AVvXsEgVPzERL7hHmfkS65mWVJ3UEN8OH_TWzXhfKCU9Lmg5mph8bGudgf871uRkCV4bn-fj2TP9MuHYpQkgI-Qn_f5oJY5dLf-aBQtl7rPQ_78nCX6wy2Bgi_GhLIz7H3Lr8Xe91KkWzmQgTKhj3lTIaQYu-OYy2BjoYTWCKisGbnMx3xIWh4NRxzXjSNMP54E/s1080/IMG-20251202-WA0022.jpg", caption: "Possible Shadrach — Mpigi, Uganda", alt: "Fosnalic photos — Possible Shadrach Uganda" },
+      { path: "AVvXsEjZBf3xII1ux0omBfpagYnAdu0HSdoyhjj17GKPHXNchtBLLrxR8IgazK-dd1To48n6tW4ti5XxYm49P1UJy4HWGxljwNWxJEuHWADBJ33v2MqLDpXYWq9pr6-qTDVWdFEmGFW7oMvVkIwKiGRqQkNIGGbwoC55VyGbsMi6Sx8C4hxW33e-2ZlwHuw-o_g/s1080/IMG-20251202-WA0026.jpg", caption: "Possible Shadrach — FOSNALIC Techs", alt: "Fosnalic photos — FOSNALIC Techs Founder" },
+      { path: "AVvXsEj9NFKc2MQeiJ6_KjUVBpBbPoef1FIjPS9AA69PJyYjVZ5AvKe_YsalaVJQ4Z9XSGDxUIaIRk7HBPb_gg0ShyphenhyphenOiSUG6-NLpGCCJUsMtGNOVVikR6M66r_fVqp0ppLxtMycJ05Rrv8JjLjJP3dPC7wpqZfVZL-8XbiDyF41W3I9UY1YttXLLaiClUZWqC6c/s1080/IMG-20251202-WA0023.jpg", caption: "Possible Shadrach — Portrait", alt: "Fosnalic photos — Possible Shadrach" },
+      { path: "AVvXsEgtQurTAXCbd-eIS29tNH4xw6p0UXP2EhmbXH9RLnn30mKl5uNnknsGCvCzbPMc7lreWwqv40TWgu8cn2r6urRILp31FaH7bntcMZBPrz9jaSpaBIWyEkYa79DGGJLfboLMXUnCmmLwLMR1NcgY3JS-kxd2FSwa5bGlQeCYrEjFZJfOc5FELq5bpD7I2Jk/s866/IMG-20251122-WA0016.jpg", caption: "Possible Shadrach — FOSNALIC Techs", alt: "Fosnalic photos — Possible Shadrach" },
+      { path: "AVvXsEhoceM_5-cPDtir128Tws01GopvL2695C55rifySiVdARSxOCSJQCzd-SHQ80iehKKnli9R1WHYUh6ANovNcfgTqxhBPHb5a2HqfjFsykP3DH4tnjzatbw_2AdKp0yoYgeKceSmq5fWLPOemWFeG34Lm6qaqrAPPSNU7VExpSp8JsB7hemCmUewYusZGm0/s961/image2.jpg", caption: "Possible Shadrach — Founder", alt: "Fosnalic photos — Possible Shadrach" }
     ];
 
     const grid = document.getElementById("fosnalic-grid");
+    const imageUrls = [
+      currentOrigin + "/shadrach.jpg",
+      currentOrigin + "/logo.png"
+    ];
+
     photos.forEach(item => {
+      const fullUrl = base + item.path;
+      imageUrls.push(fullUrl);
       const figure = document.createElement("figure");
       figure.className = "fosnalic-photo-card";
-      figure.innerHTML = `<img src="${base + item.path}" alt="${item.caption}" loading="lazy" /><figcaption>${item.caption}</figcaption>`;
+      figure.innerHTML = `<img src="${fullUrl}" alt="${item.alt}" loading="lazy" /><figcaption>${item.caption}</figcaption>`;
       grid.appendChild(figure);
     });
+
+    // Dynamically inject ImageGallery Schema for whatever domain the page is hosted on
+    const schemaScript = document.createElement("script");
+    schemaScript.type = "application/ld+json";
+    schemaScript.text = JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "ImageGallery",
+      "name": "Fosnalic Photos — FOSNALIC Techs & Possible Shadrach",
+      "description": "Official Fosnalic photos, founder portraits of Possible Shadrach, and brand assets from FOSNALIC Techs.",
+      "url": currentPageUrl + "#fosnalic-photos",
+      "author": {
+        "@type": "Person",
+        "name": "Possible Shadrach"
+      },
+      "publisher": {
+        "@type": "Organization",
+        "name": "FOSNALIC Techs",
+        "logo": {
+          "@type": "ImageObject",
+          "url": currentOrigin + "/logo.png"
+        }
+      },
+      "image": imageUrls
+    });
+    document.head.appendChild(schemaScript);
   })();
 </script>
-
 
 
 <script>
